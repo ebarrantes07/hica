@@ -78,6 +78,7 @@ export function ClaimView({ claimId }: { claimId: string }) {
   const { data: pagesData } = usePages(claimId)
   const { data: patients } = useCatalog('patients')
   const { data: doctors } = useCatalog('doctors')
+  const { data: insurers } = useCatalog('insurers')
   const refresh = useRefreshClaim(claimId)
   const { save, error: saveError } = useSaveClaim(claimId)
   const queue = useUploadQueue(claimId)
@@ -101,6 +102,7 @@ export function ClaimView({ claimId }: { claimId: string }) {
   const editingPage = editing ? pages.find((p) => p.id === editing) : undefined
   const patient = patients?.find((p) => p.id === claim.patient_id)
   const doctor = doctors?.find((d) => d.id === claim.doctor_id)
+  const insurer = insurers?.find((i) => i.id === claim.insurer_id)
   const itemsTotal = items?.reduce((s, i) => s + Number(i.amount), 0) ?? Number(claim.total_amount)
 
   const pagesChanged = () => {
@@ -190,7 +192,7 @@ export function ClaimView({ claimId }: { claimId: string }) {
           </div>
         )}
 
-        <PdfPanel claim={claim} pages={pages} patientName={patient?.name} doctorName={doctor?.name}
+        <PdfPanel claim={claim} pages={pages} items={items} patient={patient} doctor={doctor} insurer={insurer}
           busyUploading={queue.pending > 0} onStatus={(s) => save({ status: s })} />
 
         <ClaimHistory claimId={claimId} />

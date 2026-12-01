@@ -2,11 +2,14 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import * as api from '../data/api'
 import { keys } from '../data/queries'
-import type { Claim, ClaimPage, ClaimStatus, ExportChannel } from '../data/types'
+import { useCatalog } from '../data/queries'
+import type { Claim, ClaimItem, ClaimPage, ClaimStatus, Doctor, ExportChannel, Insurer, Patient } from '../data/types'
 import { useObjectUrl } from '../hooks'
+import { claimEmail } from '../lib/claimEmail'
 import { formatMoney } from '../lib/format'
 import { pdfSourcePath } from '../lib/pages'
 import { buildClaimPdf, pdfFileName } from '../lib/pdf'
+import { SendEmailDialog } from './SendEmailDialog'
 
 /** Default order for the PDF: claim form first, then prescriptions, invoices, results, other. */
 const CATEGORY_ORDER = ['formulario', 'receta', 'factura', 'resultado', 'otro'] as const
@@ -25,15 +28,32 @@ async function sha256Hex(blob: Blob): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-export function PdfPanel({ claim, pages, patientName, doctorName, busyUploading, onStatus }: {
+const Icon = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+)
+const ICONS = {
+  share: 'M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13',
+  download: 'M21 15v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4M7 10l5 5 5-5M12 15V3',
+  view: 'M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+}
+
+export function PdfPanel({ claim, pages, items, patient, doctor, insurer, busyUploading, onStatus }: {
   claim: Claim
   pages: ClaimPage[]
-  patientName?: string
-  doctorName?: string
+  items?: ClaimItem[]
+  patient?: Patient
+  doctor?: Doctor
+  insurer?: Insurer
   busyUploading: boolean
   onStatus: (s: ClaimStatus) => void
 }) {
+  const patientName = patient?.name
+  const doctorName = doctor?.name
   const qc = useQueryClient()
+  const { data: providers } = useCatalog('providers')
+  const [emailing, setEmailing] = useState(false)
   const [busy, setBusy] = useState<string>()
   const [error, setError] = useState<string>()
   const [pdf, setPdf] = useState<Built>()
@@ -67,7 +87,7 @@ export function PdfPanel({ claim, pages, patientName, doctorName, busyUploading,
   }
 
   /** Keeps a copy of what was sent/downloaded and logs it. Never blocks the user if it fails. */
-  const record = async (channel: ExportChannel) => {
+  const record = async (channel: ExportChannel, destination: string | null = null) => {
     if (!current) return
     try {
       let { storedPath, sha256 } = current
@@ -79,7 +99,7 @@ export function PdfPanel({ claim, pages, patientName, doctorName, busyUploading,
         setPdf({ ...current, storedPath, sha256 })
       }
       await api.insertExport({
-        claim_id: claim.id, channel, destination: null, file_path: storedPath, file_name: current.name,
+        claim_id: claim.id, channel, destination: destination || null, file_path: storedPath, file_name: current.name,
         file_size: current.blob.size, sha256: sha256 ?? null, page_count: current.pageCount,
       })
       qc.invalidateQueries({ queryKey: keys.exports(claim.id) })
@@ -127,15 +147,39 @@ export function PdfPanel({ claim, pages, patientName, doctorName, busyUploading,
       {current && url && (
         <div className="result">
           <span className="muted">{current.name} · {current.pageCount} págs. · {(current.blob.size / 1024 / 1024).toFixed(1)} MB</span>
-          <div className="row">
-            {canShare && <button className="btn primary" onClick={share}>Compartir…</button>}
-            <a className="btn" href={url} download={current.name} onClick={() => { record('descarga') }}>Descargar</a>
-            <a className="btn" href={url} target="_blank" rel="noreferrer">Ver</a>
+          <button className="btn primary send-btn" onClick={() => setEmailing(true)}>
+            ✉️ Enviar por correo{insurer ? ` a ${insurer.name}` : ''}
+          </button>
+          <div className="row center icon-row">
+            {canShare && (
+              <button className="icon-btn labeled" onClick={share} aria-label="Compartir" title="Compartir">
+                <Icon d={ICONS.share} /><span>Compartir</span>
+              </button>
+            )}
+            <a className="icon-btn labeled" href={url} download={current.name} onClick={() => { record('descarga') }}
+              aria-label="Descargar" title="Descargar">
+              <Icon d={ICONS.download} /><span>Descargar</span>
+            </a>
+            <a className="icon-btn labeled" href={url} target="_blank" rel="noreferrer" aria-label="Ver" title="Ver">
+              <Icon d={ICONS.view} /><span>Ver</span>
+            </a>
           </div>
           {claim.status === 'borrador' && (
             <button className="link-btn" onClick={() => onStatus('presentado')}>Ya lo envié: marcar como presentado</button>
           )}
         </div>
+      )}
+      {emailing && file && (
+        <SendEmailDialog
+          file={file}
+          insurer={insurer}
+          {...claimEmail({ claim, patient, doctor, items, providers, pageCount: current?.pageCount })}
+          onClose={() => setEmailing(false)}
+          onSent={async (to, via) => {
+            await record(via === 'gmail' ? 'correo' : 'compartir', to)
+            if (via === 'gmail' && claim.status === 'borrador') onStatus('presentado')
+          }}
+        />
       )}
     </section>
   )
