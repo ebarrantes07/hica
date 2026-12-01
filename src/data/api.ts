@@ -1,7 +1,7 @@
 import { db } from '../db'
 import { BUCKET, supabase } from '../lib/supabase'
 import type {
-  Claim, ClaimExport, ClaimItem, ClaimOverview, ClaimPage, Doctor, Insurer, Patient, StatusChange,
+  Claim, ClaimExport, ClaimItem, ClaimOverview, ClaimPage, Doctor, Insurer, Patient, Provider, StatusChange,
 } from './types'
 
 /** Throws a readable error for a Supabase response. */
@@ -71,8 +71,8 @@ async function listFolder(prefix: string): Promise<string[]> {
 // Catalogs
 // ---------------------------------------------------------------------------
 
-export type CatalogName = 'patients' | 'doctors' | 'insurers'
-export type CatalogRow = { patients: Patient; doctors: Doctor; insurers: Insurer }
+export type CatalogName = 'patients' | 'doctors' | 'providers' | 'insurers'
+export type CatalogRow = { patients: Patient; doctors: Doctor; providers: Provider; insurers: Insurer }
 type Editable<T> = Partial<Omit<T, 'id' | 'owner_id' | 'created_at'>>
 
 export async function listCatalog<K extends CatalogName>(table: K): Promise<CatalogRow[K][]> {

@@ -77,6 +77,23 @@ describe.skipIf(!url || !anon || !service)('Supabase schema (fase 1)', () => {
     expect(view.page_count).toBe(0)
   })
 
+  it('links line items to providers of the same user only', async () => {
+    const [a, b] = users
+    const prov = (await a.client.from('providers').insert({ name: 'Farmacia Fischel', kind: 'farmacia', tax_id: '3101012345' }).select().single()).data!
+    expect(prov.kind).toBe('farmacia')
+    const claimA = (await a.client.from('claims').insert({ title: 'con proveedor' }).select().single()).data!
+    const item = await a.client.from('claim_items').insert({ claim_id: claimA.id, amount: 5000, provider_id: prov.id }).select().single()
+    expect(item.error).toBeNull()
+
+    expect((await b.client.from('providers').select('*').eq('id', prov.id)).data).toEqual([])
+    const claimB = (await b.client.from('claims').insert({ title: 'ajeno' }).select().single()).data!
+    expect((await b.client.from('claim_items').insert({ claim_id: claimB.id, amount: 1, provider_id: prov.id })).error).not.toBeNull()
+
+    // Deleting the provider keeps the line, without provider.
+    await a.client.from('providers').delete().eq('id', prov.id)
+    expect((await a.client.from('claim_items').select('provider_id').eq('id', item.data!.id).single()).data!.provider_id).toBeNull()
+  })
+
   it('keeps each user in their own rows and files', async () => {
     const [a, b] = users
     const claimA = (await a.client.from('claims').insert({ title: 'privado' }).select().single()).data!

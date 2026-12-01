@@ -8,6 +8,7 @@ export type PageKind = 'image' | 'pdf'
 export type PageSource = 'camara' | 'archivo'
 export type ExportChannel = 'compartir' | 'descarga' | 'correo' | 'drive' | 'onedrive'
 export type Currency = 'CRC' | 'USD'
+export type ProviderKind = 'farmacia' | 'hospital' | 'clinica' | 'laboratorio' | 'consultorio' | 'otro'
 
 export const STATUS_LABELS: Record<ClaimStatus, string> = {
   borrador: 'Borrador',
@@ -22,6 +23,15 @@ export const ITEM_KIND_LABELS: Record<ItemKind, string> = {
   consulta: 'Consulta',
   medicamento: 'Medicamentos',
   examen: 'Exámenes',
+  otro: 'Otro',
+}
+
+export const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
+  farmacia: 'Farmacia',
+  hospital: 'Hospital',
+  clinica: 'Clínica',
+  laboratorio: 'Laboratorio',
+  consultorio: 'Consultorio',
   otro: 'Otro',
 }
 
@@ -49,8 +59,6 @@ interface Owned {
 export interface Patient extends Owned {
   name: string
   relationship: string | null
-  birth_date: string | null
-  policy_number: string | null
   archived: boolean
 }
 
@@ -59,14 +67,20 @@ export interface Doctor extends Owned {
   specialty: string | null
   medical_code: string | null
   clinic: string | null
-  phone: string | null
   archived: boolean
 }
 
 export interface Insurer extends Owned {
   name: string
   claims_email: string | null
-  policy_number: string | null
+  archived: boolean
+}
+
+export interface Provider extends Owned {
+  name: string
+  kind: ProviderKind
+  /** Cédula física o jurídica. */
+  tax_id: string | null
   archived: boolean
 }
 
@@ -104,7 +118,7 @@ export interface ClaimItem extends Owned {
   claim_id: string
   kind: ItemKind
   description: string | null
-  provider: string | null
+  provider_id: string | null
   invoice_number: string | null
   item_date: string | null
   amount: number

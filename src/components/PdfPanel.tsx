@@ -37,7 +37,7 @@ export function PdfPanel({ claim, pages, patientName, doctorName, busyUploading,
   const [busy, setBusy] = useState<string>()
   const [error, setError] = useState<string>()
   const [pdf, setPdf] = useState<Built>()
-  const [sorted, setSorted] = useState(false)
+  const [sorted, setSorted] = useState(true)
   const url = useObjectUrl(pdf?.blob)
 
   // The PDF is stale as soon as the pages change.
