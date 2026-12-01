@@ -1,16 +1,54 @@
 import { useEffect } from 'react'
-import { useHashRoute } from './hooks'
+import { signOut, useAuth } from './auth'
+import { CatalogScreen } from './components/Catalogs'
 import { ClaimList } from './components/ClaimList'
 import { ClaimView } from './components/ClaimView'
+import { Login, SetPassword, SetupNeeded } from './components/Login'
+import type { CatalogName } from './data/api'
+import { anyPending } from './data/uploadQueue'
+import { useHashRoute } from './hooks'
+import { supabaseConfigured } from './lib/supabase'
+
+function Shell() {
+  const route = useHashRoute()
+  const { session } = useAuth()
+  const claim = route.match(/^\/reclamo\/([\w-]+)/)
+  const catalog = route.match(/^\/catalogos(?:\/(patients|doctors|insurers))?/)
+  const section = catalog ? 'catalogos' : 'reclamos'
+
+  const logout = () => {
+    if (anyPending() && !confirm('Aún se están subiendo páginas. ¿Salir de todos modos?')) return
+    signOut()
+  }
+
+  return (
+    <div className="screen">
+      <header className="topbar">
+        <img src="/favicon.svg" alt="" className="logo" />
+        <nav className="mainnav" aria-label="Secciones">
+          <a href="#/" className={section === 'reclamos' ? 'on' : undefined} aria-current={section === 'reclamos' ? 'page' : undefined}>Reclamos</a>
+          <a href="#/catalogos" className={section === 'catalogos' ? 'on' : undefined} aria-current={section === 'catalogos' ? 'page' : undefined}>Catálogos</a>
+        </nav>
+        <button className="icon-btn account" onClick={logout} title={`Cerrar sesión (${session?.user.email})`} aria-label="Cerrar sesión">Salir</button>
+      </header>
+      {claim ? <ClaimView key={claim[1]} claimId={claim[1]} />
+        : catalog ? <CatalogScreen tab={(catalog[1] as CatalogName) ?? 'patients'} />
+          : <ClaimList />}
+    </div>
+  )
+}
 
 export default function App() {
-  const route = useHashRoute()
+  const { session, recovering } = useAuth()
 
   useEffect(() => {
-    // Ask the browser not to evict our IndexedDB data under storage pressure.
+    // Ask the browser not to evict our IndexedDB cache under storage pressure.
     navigator.storage?.persist?.().catch(() => {})
   }, [])
 
-  const m = route.match(/^\/reclamo\/([\w-]+)/)
-  return m ? <ClaimView key={m[1]} claimId={m[1]} /> : <ClaimList />
+  if (!supabaseConfigured) return <SetupNeeded />
+  if (session === undefined) return <div className="screen auth"><div className="spinner dark" /></div>
+  if (recovering && session) return <SetPassword />
+  if (!session) return <Login />
+  return <Shell />
 }

@@ -1,7 +1,7 @@
 import { warpPerspective, type Quad } from './geometry'
 import { applyAdjustments } from './filters'
 import { rotateRaster, type Raster } from './raster'
-import type { PageEdit } from '../db'
+import type { PageEdit } from '../data/types'
 
 /** Long side limit for stored originals (keeps phones from running out of memory). */
 export const ORIGINAL_MAX = 3000

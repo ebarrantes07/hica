@@ -1,4 +1,7 @@
-import { db, newId, touchClaim, type Page, type PageCategory, type PageEdit } from '../db'
+import {
+  currentUserId, deletePageRow, insertPage, nextPagePosition, removeBlobs, updatePage, uploadBlob, getBlob,
+} from '../data/api'
+import type { ClaimPage, PageCategory, PageEdit, PageSource } from '../data/types'
 import { detectDocument } from './detect'
 import type { Quad } from './geometry'
 import {
@@ -19,94 +22,112 @@ export function autoQuad(source: HTMLCanvasElement): Quad | null {
   })) as Quad
 }
 
-async function appendToClaim(claimId: string, pageId: string) {
-  const claim = await db.claims.get(claimId)
-  if (!claim) throw new Error('Reclamo no encontrado')
-  await touchClaim(claimId, { pageOrder: [...claim.pageOrder, pageId] })
+/** Short random suffix so every new version of a file gets a new path (keeps caches valid forever). */
+const rev = () => Math.random().toString(36).slice(2, 8)
+
+const folder = (uid: string, claimId: string, pageId: string) => `${uid}/${claimId}/${pageId}`
+
+export interface NewImage {
+  blob: Blob
+  name: string
+  source: PageSource
+  detect: boolean
+  category?: PageCategory
+  /** Pre-computed crop (prototype import). */
+  edit?: PageEdit
 }
 
-export async function addImagePage(
-  claimId: string, blob: Blob, name: string, opts: { detect: boolean; category?: PageCategory },
-): Promise<Page> {
-  const canvas = await blobToCanvas(blob)
+/** Processes a photo/image on the device, uploads original + adjusted version + thumbnail, and adds the page. */
+export async function addImagePage(claimId: string, img: NewImage): Promise<ClaimPage> {
+  const uid = await currentUserId()
+  const canvas = await blobToCanvas(img.blob)
   const original = await canvasToBlob(canvas, 'image/jpeg', 0.9)
-  const quad = (opts.detect && autoQuad(canvas)) || FULL_QUAD
-  const edit: PageEdit = { ...DEFAULT_EDIT, quad }
+  const quad = img.edit?.quad ?? ((img.detect && autoQuad(canvas)) || FULL_QUAD)
+  const edit: PageEdit = { ...DEFAULT_EDIT, ...img.edit, quad }
   const processedCanvas = await renderPage(original, edit)
-  const page: Page = {
-    id: newId(),
-    claimId,
-    kind: 'image',
-    category: opts.category ?? 'otro',
-    name,
-    original,
-    processed: await canvasToBlob(processedCanvas),
-    thumb: await makeThumb(processedCanvas),
-    edit,
-    createdAt: Date.now(),
+  const processed = await canvasToBlob(processedCanvas)
+  const thumb = await makeThumb(processedCanvas)
+
+  const id = crypto.randomUUID()
+  const dir = folder(uid, claimId, id)
+  const paths = {
+    original_path: `${dir}/original.jpg`,
+    processed_path: `${dir}/ajustada-${rev()}.jpg`,
+    thumb_path: `${dir}/miniatura-${rev()}.jpg`,
   }
-  await db.pages.add(page)
-  await appendToClaim(claimId, page.id)
-  return page
+  await uploadBlob(paths.original_path, original)
+  await uploadBlob(paths.processed_path, processed)
+  await uploadBlob(paths.thumb_path, thumb)
+  try {
+    return await insertPage({
+      id, claim_id: claimId, item_id: null, kind: 'image', category: img.category ?? 'otro', source: img.source,
+      name: img.name, position: await nextPagePosition(claimId), ...paths, edit, pdf_page_count: null,
+    })
+  } catch (e) {
+    await removeBlobs(Object.values(paths)).catch(() => {})
+    throw e
+  }
 }
 
-export async function addPdfPage(claimId: string, file: File, category: PageCategory = 'otro'): Promise<Page> {
+export async function addPdfPage(claimId: string, file: Blob, name: string, category: PageCategory = 'otro'): Promise<ClaimPage> {
   let count: number
   try {
     count = await countPdfPages(file)
   } catch {
-    throw new Error(`"${file.name}" no es un PDF válido o está protegido.`)
+    throw new Error(`"${name}" no es un PDF válido o está protegido.`)
   }
-  const page: Page = {
-    id: newId(),
-    claimId,
-    kind: 'pdf',
-    category,
-    name: file.name,
-    original: file,
-    pdfPageCount: count,
-    createdAt: Date.now(),
+  const uid = await currentUserId()
+  const id = crypto.randomUUID()
+  const path = `${folder(uid, claimId, id)}/documento.pdf`
+  await uploadBlob(path, file.type === 'application/pdf' ? file : new Blob([file], { type: 'application/pdf' }))
+  try {
+    return await insertPage({
+      id, claim_id: claimId, item_id: null, kind: 'pdf', category, source: 'archivo', name,
+      position: await nextPagePosition(claimId), original_path: path, processed_path: null, thumb_path: null,
+      edit: null, pdf_page_count: count,
+    })
+  } catch (e) {
+    await removeBlobs([path]).catch(() => {})
+    throw e
   }
-  await db.pages.add(page)
-  await appendToClaim(claimId, page.id)
-  return page
 }
 
-export async function addFiles(claimId: string, files: Iterable<File>): Promise<string[]> {
-  const errors: string[] = []
-  for (const f of files) {
-    try {
-      if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) await addPdfPage(claimId, f)
-      else await addImagePage(claimId, f, f.name, { detect: false })
-    } catch (e) {
-      errors.push(e instanceof Error ? e.message : String(e))
-    }
-  }
-  return errors
+export const isPdfFile = (f: File) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+
+/** Re-renders a page with new adjustments and swaps its files. */
+export async function saveEdit(page: ClaimPage, edit: PageEdit): Promise<ClaimPage> {
+  const original = await getBlob(page.original_path)
+  const canvas = await renderPage(original, edit)
+  const dir = page.original_path.slice(0, page.original_path.lastIndexOf('/'))
+  const processed_path = `${dir}/ajustada-${rev()}.jpg`
+  const thumb_path = `${dir}/miniatura-${rev()}.jpg`
+  await uploadBlob(processed_path, await canvasToBlob(canvas))
+  await uploadBlob(thumb_path, await makeThumb(canvas))
+  const updated = await updatePage(page.id, { edit, processed_path, thumb_path })
+  await removeBlobs([page.processed_path, page.thumb_path]).catch(() => {})
+  return updated
 }
 
-export async function saveEdit(page: Page, edit: PageEdit) {
-  const canvas = await renderPage(page.original, edit)
-  await db.pages.update(page.id, {
-    edit,
-    processed: await canvasToBlob(canvas),
-    thumb: await makeThumb(canvas),
-  })
+export async function removePage(page: ClaimPage): Promise<void> {
+  await deletePageRow(page.id)
+  await removeBlobs([page.original_path, page.processed_path, page.thumb_path]).catch(() => {})
 }
 
-export async function removePage(page: Page) {
-  const claim = await db.claims.get(page.claimId)
-  await db.pages.delete(page.id)
-  if (claim) await touchClaim(claim.id, { pageOrder: claim.pageOrder.filter((id) => id !== page.id) })
-}
-
-export async function movePage(claimId: string, pageId: string, delta: number) {
-  const claim = await db.claims.get(claimId)
-  if (!claim) return
-  const order = [...claim.pageOrder]
-  const i = order.indexOf(pageId)
+/** Moves a page one slot earlier/later by swapping positions with its neighbour. */
+export async function movePage(pages: ClaimPage[], pageId: string, delta: -1 | 1): Promise<void> {
+  const i = pages.findIndex((p) => p.id === pageId)
   const j = i + delta
-  if (i < 0 || j < 0 || j >= order.length) return
+  if (i < 0 || j < 0 || j >= pages.length) return
+  // Normalise positions first so ties (same position) can't make a swap a no-op.
+  const order = pages.map((p) => p.id)
   ;[order[i], order[j]] = [order[j], order[i]]
-  await touchClaim(claimId, { pageOrder: order })
+  await Promise.all(order.map((id, pos) => {
+    const p = pages.find((x) => x.id === id)!
+    return p.position === pos ? null : updatePage(id, { position: pos })
+  }))
+}
+
+/** File that goes into the PDF for a page. */
+export function pdfSourcePath(page: ClaimPage): string {
+  return page.kind === 'image' ? page.processed_path ?? page.original_path : page.original_path
 }

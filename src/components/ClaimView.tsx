@@ -1,85 +1,131 @@
-import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState } from 'react'
-import { CATEGORY_LABELS, db, touchClaim, type Page, type PageCategory } from '../db'
-import { navigate, useObjectUrl } from '../hooks'
-import { addFiles, addImagePage, movePage, removePage } from '../lib/pages'
-import { buildClaimPdf, pdfFileName } from '../lib/pdf'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import * as api from '../data/api'
+import { keys, useCatalog, useClaim, useItems, usePages, useRefreshClaim } from '../data/queries'
+import type { Claim, ClaimPage } from '../data/types'
+import { STATUSES, STATUS_LABELS } from '../data/types'
+import { useUploadQueue } from '../data/uploadQueue'
+import { navigate } from '../hooks'
+import { formatMoney, formatPercent, reimbursedRatio } from '../lib/format'
+import { addImagePage, addPdfPage, isPdfFile } from '../lib/pages'
 import { CameraCapture } from './CameraCapture'
+import { CatalogSelect } from './Catalogs'
+import { AmountInput, TextField } from './fields'
+import { ClaimHistory } from './ClaimHistory'
+import { ItemsEditor } from './ItemsEditor'
 import { PageEditor } from './PageEditor'
+import { PagesGrid } from './PagesGrid'
+import { PdfPanel } from './PdfPanel'
 
-function PageCard({ page, index, total, onEdit }: { page: Page; index: number; total: number; onEdit: () => void }) {
-  const thumb = useObjectUrl(page.thumb)
+function useSaveClaim(claimId: string) {
+  const qc = useQueryClient()
+  const [error, setError] = useState<string>()
+  const save = async (patch: api.ClaimPatch) => {
+    setError(undefined)
+    try {
+      const updated = await api.updateClaim(claimId, patch)
+      qc.setQueryData(keys.claim(claimId), updated)
+      qc.invalidateQueries({ queryKey: keys.claims })
+      if ('status' in patch) qc.invalidateQueries({ queryKey: keys.history(claimId) })
+      return updated
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+      qc.invalidateQueries({ queryKey: keys.claim(claimId) })
+    }
+  }
+  return { save, error }
+}
+
+function StatusPanel({ claim, save }: { claim: Claim; save: (p: api.ClaimPatch) => void }) {
+  const ratio = reimbursedRatio(claim.paid_amount, claim.total_amount)
+  const uncovered = claim.paid_amount !== null ? Math.max(0, Number(claim.total_amount) - Number(claim.paid_amount)) : null
   return (
-    <li className="card page-card">
-      <button className="page-thumb" onClick={page.kind === 'image' ? onEdit : undefined} disabled={page.kind !== 'image'}
-        aria-label={page.kind === 'image' ? `Editar página ${index + 1}` : page.name}>
-        {page.kind === 'image' && thumb && <img src={thumb} alt="" />}
-        {page.kind === 'pdf' && (
-          <div className="pdf-badge">
-            <span>PDF</span>
-            <small>{page.pdfPageCount} {page.pdfPageCount === 1 ? 'pág.' : 'págs.'}</small>
+    <section className="card meta">
+      <label>
+        Estado
+        <select aria-label="Estado" className={`status-select st-${claim.status}`} value={claim.status}
+          onChange={(e) => save({ status: e.target.value as Claim['status'] })}>
+          {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
+        </select>
+      </label>
+      {claim.status !== 'borrador' && (
+        <TextField label="Fecha de presentación" type="date" value={claim.submitted_at} onCommit={(v) => save({ submitted_at: v })} />
+      )}
+      <TextField label="N.º de referencia de la aseguradora" value={claim.insurer_ref} placeholder="Ej. 2026-004512"
+        onCommit={(v) => save({ insurer_ref: v })} />
+      {claim.status === 'pagado' && (
+        <>
+          <AmountInput label="Monto pagado" value={claim.paid_amount} onCommit={(v) => save({ paid_amount: v })} />
+          <TextField label="Fecha de pago" type="date" value={claim.paid_at} onCommit={(v) => save({ paid_at: v })} />
+          <div className="reimbursed span-all" aria-live="polite">
+            <strong>Reembolsado: {formatPercent(ratio)}</strong>
+            {uncovered !== null && <span className="muted"> · No cubierto: {formatMoney(uncovered, claim.currency)}</span>}
+            {claim.paid_amount === null && <span className="muted"> · Escribe el monto pagado para calcularlo</span>}
           </div>
-        )}
-        <span className="page-num">{index + 1}</span>
-      </button>
-      <select
-        value={page.category}
-        onChange={(e) => db.pages.update(page.id, { category: e.target.value as PageCategory })}
-        aria-label="Tipo de documento"
-      >
-        {Object.entries(CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-      </select>
-      <div className="page-actions">
-        <button className="icon-btn" disabled={index === 0} onClick={() => movePage(page.claimId, page.id, -1)} aria-label="Mover antes">◀</button>
-        {page.kind === 'image' && <button className="icon-btn" onClick={onEdit} aria-label="Editar">✎</button>}
-        <button className="icon-btn danger" onClick={() => { if (confirm('¿Quitar esta página?')) removePage(page) }} aria-label="Quitar">✕</button>
-        <button className="icon-btn" disabled={index === total - 1} onClick={() => movePage(page.claimId, page.id, 1)} aria-label="Mover después">▶</button>
-      </div>
-    </li>
+        </>
+      )}
+      {claim.status === 'rechazado' && (
+        <TextField label="Motivo del rechazo" multiline value={claim.rejection_reason} onCommit={(v) => save({ rejection_reason: v })} />
+      )}
+    </section>
   )
 }
 
 export function ClaimView({ claimId }: { claimId: string }) {
-  const claim = useLiveQuery(() => db.claims.get(claimId), [claimId])
-  const pagesById = useLiveQuery(
-    async () => new Map((await db.pages.where('claimId').equals(claimId).toArray()).map((p) => [p.id, p])),
-    [claimId],
-  )
+  const qc = useQueryClient()
+  const { data: claim, error: claimError, isPending } = useClaim(claimId)
+  const { data: items } = useItems(claimId)
+  const { data: pagesData } = usePages(claimId)
+  const { data: patients } = useCatalog('patients')
+  const { data: doctors } = useCatalog('doctors')
+  const refresh = useRefreshClaim(claimId)
+  const { save, error: saveError } = useSaveClaim(claimId)
+  const queue = useUploadQueue(claimId)
   const fileInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState<string>()
-  const [errors, setErrors] = useState<string[]>([])
-  const [editing, setEditing] = useState<string>()
   const [camera, setCamera] = useState(false)
-  const [pdf, setPdf] = useState<{ blob: Blob; name: string }>()
-  const pdfUrl = useObjectUrl(pdf?.blob)
+  const [editing, setEditing] = useState<string>()
+  const [title, setTitle] = useState<string>()
 
-  if (claim === undefined || pagesById === undefined) return <div className="screen"><p className="content">Cargando…</p></div>
-  if (claim === null) return <div className="screen"><p className="content">Reclamo no encontrado. <a href="#/">Volver</a></p></div>
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (queue.pending > 0) e.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [queue.pending])
 
-  const pages = claim.pageOrder.map((id) => pagesById.get(id)).filter((p): p is Page => !!p)
-  const totalPdfPages = pages.reduce((n, p) => n + (p.kind === 'pdf' ? p.pdfPageCount ?? 0 : 1), 0)
-  const editingPage = editing ? pagesById.get(editing) : undefined
+  if (isPending) return <main className="content"><p>Cargando…</p></main>
+  if (claimError) return <main className="content"><p className="alert">{claimError.message}</p></main>
+  if (!claim) return <main className="content"><p>Reclamo no encontrado. <a href="#/">Volver</a></p></main>
 
-  const run = async (label: string, fn: () => Promise<void>) => {
-    setBusy(label)
-    setErrors([])
-    try { await fn() } catch (e) { setErrors([e instanceof Error ? e.message : String(e)]) } finally { setBusy(undefined) }
+  const pages = pagesData ?? []
+  const editingPage = editing ? pages.find((p) => p.id === editing) : undefined
+  const patient = patients?.find((p) => p.id === claim.patient_id)
+  const doctor = doctors?.find((d) => d.id === claim.doctor_id)
+  const itemsTotal = items?.reduce((s, i) => s + Number(i.amount), 0) ?? Number(claim.total_amount)
+
+  const pagesChanged = () => {
+    qc.invalidateQueries({ queryKey: keys.pages(claimId) })
+    qc.invalidateQueries({ queryKey: keys.claims })
   }
 
   const onFiles = (files: FileList | null) => {
     if (!files?.length) return
-    const list = [...files]
-    run('Importando…', async () => {
-      const errs = await addFiles(claimId, list)
-      setPdf(undefined)
-      if (errs.length) setErrors(errs)
-    })
+    for (const f of [...files]) {
+      queue.add(
+        () => isPdfFile(f)
+          ? addPdfPage(claimId, f, f.name)
+          : addImagePage(claimId, { blob: f, name: f.name, source: 'archivo', detect: false }),
+        pagesChanged,
+      )
+    }
   }
 
   const onCameraPhoto = async (blob: Blob) => {
-    await addImagePage(claimId, blob, `Foto ${new Date().toLocaleTimeString('es-CR')}`, { detect: true })
-    setPdf(undefined)
+    // Returns right away so the next sheet can be shot; processing/upload runs in the queue.
+    queue.add(
+      () => addImagePage(claimId, { blob, name: `Foto ${new Date().toLocaleTimeString('es-CR')}`, source: 'camara', detect: true }),
+      pagesChanged,
+    )
   }
 
   const openCamera = () => {
@@ -87,81 +133,72 @@ export function ClaimView({ claimId }: { claimId: string }) {
     else cameraInput.current?.click()
   }
 
-  const generate = () => run('Generando PDF…', async () => {
-    const bytes = await buildClaimPdf(pages, claim.title)
-    setPdf({ blob: new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }), name: pdfFileName(claim.title) })
-  })
-
-  const canShare = pdf && 'canShare' in navigator
-    && navigator.canShare({ files: [new File([pdf.blob], pdf.name, { type: 'application/pdf' })] })
-
-  const share = () => pdf && navigator.share({
-    files: [new File([pdf.blob], pdf.name, { type: 'application/pdf' })],
-    title: claim.title,
-  }).catch(() => {})
+  const remove = async () => {
+    if (!confirm('¿Eliminar este reclamo con todas sus páginas y líneas? No se puede deshacer.')) return
+    try {
+      await api.deleteClaim(claimId)
+      await qc.invalidateQueries({ queryKey: keys.claims })
+      navigate('/')
+    } catch (e) { alert(e instanceof Error ? e.message : String(e)) }
+  }
 
   return (
-    <div className="screen">
-      <header className="topbar">
-        <button className="icon-btn" onClick={() => navigate('/')} aria-label="Volver">←</button>
+    <>
+      <div className="subbar">
+        <button className="icon-btn" onClick={() => navigate('/')} aria-label="Volver a la lista">←</button>
         <input
           className="title-input"
-          defaultValue={claim.title}
+          value={title ?? claim.title}
+          placeholder={[patient?.name, doctor?.name].filter(Boolean).join(' — ') || 'Nombre del reclamo (opcional)'}
           aria-label="Nombre del reclamo"
-          onBlur={(e) => { const t = e.target.value.trim(); if (t && t !== claim.title) touchClaim(claimId, { title: t }) }}
+          onChange={(e) => setTitle(e.target.value)}
+          onBlur={() => { if (title !== undefined && title.trim() !== claim.title) save({ title: title.trim() }); setTitle(undefined) }}
         />
-      </header>
+        <button className="icon-btn danger" onClick={remove} aria-label="Eliminar reclamo" title="Eliminar reclamo">🗑</button>
+      </div>
 
       <main className="content">
+        {saveError && <p className="alert" role="alert">{saveError}</p>}
+
+        <h2 className="section-title">Datos de la atención</h2>
         <section className="card meta">
-          <label>
-            Paciente
-            <input defaultValue={claim.patientName ?? ''} placeholder="Nombre del paciente"
-              onBlur={(e) => touchClaim(claimId, { patientName: e.target.value.trim() || undefined })} />
-          </label>
-          <label>
-            Fecha de atención
-            <input type="date" defaultValue={claim.serviceDate ?? ''}
-              onChange={(e) => touchClaim(claimId, { serviceDate: e.target.value || undefined })} />
-          </label>
+          <CatalogSelect table="patients" label="Paciente" value={claim.patient_id} onChange={(v) => save({ patient_id: v })} />
+          <CatalogSelect table="doctors" label="Doctor" value={claim.doctor_id} onChange={(v) => save({ doctor_id: v })} />
+          <TextField label="Fecha de atención" type="date" value={claim.service_date} onCommit={(v) => save({ service_date: v })} />
+          <CatalogSelect table="insurers" label="Aseguradora" value={claim.insurer_id} onChange={(v) => save({ insurer_id: v })} />
+          <TextField label="Notas" multiline value={claim.notes} onCommit={(v) => save({ notes: v })} />
         </section>
 
         <h2 className="section-title">
-          Documentos <span className="muted">· {totalPdfPages} {totalPdfPages === 1 ? 'página' : 'páginas'} en el PDF</span>
+          Detalle del monto <span className="muted">· Total {formatMoney(itemsTotal, claim.currency)}</span>
         </h2>
+        <ItemsEditor claim={claim} items={items ?? []} onChanged={refresh} />
 
-        {pages.length === 0 && (
-          <div className="empty">
-            <p>Agrega el formulario de reclamo, facturas y resultados.</p>
-            <p className="muted">Usa la cámara para escanear papeles o sube imágenes y PDF existentes.</p>
+        <h2 className="section-title">Estado del reclamo</h2>
+        <StatusPanel claim={claim} save={save} />
+
+        <PagesGrid
+          pages={pages}
+          pending={queue.pending}
+          onEdit={(p: ClaimPage) => setEditing(p.id)}
+          onChanged={pagesChanged}
+        />
+        {queue.errors.length > 0 && (
+          <div className="alert" role="alert">
+            {queue.errors.map((e, i) => <p key={i}>{e}</p>)}
+            <button className="link-btn" onClick={queue.clearErrors}>Cerrar</button>
           </div>
         )}
 
-        <ol className="page-grid">
-          {pages.map((p, i) => (
-            <PageCard key={p.id} page={p} index={i} total={pages.length} onEdit={() => setEditing(p.id)} />
-          ))}
-        </ol>
+        <PdfPanel claim={claim} pages={pages} patientName={patient?.name} doctorName={doctor?.name}
+          busyUploading={queue.pending > 0} onStatus={(s) => save({ status: s })} />
 
-        {errors.length > 0 && <div className="alert" role="alert">{errors.map((e, i) => <p key={i}>{e}</p>)}</div>}
-
-        {pdf && pdfUrl && (
-          <section className="card result">
-            <strong>PDF listo</strong>
-            <span className="muted">{pdf.name} · {(pdf.blob.size / 1024 / 1024).toFixed(1)} MB</span>
-            <div className="row">
-              <a className="btn primary" href={pdfUrl} download={pdf.name}>Descargar</a>
-              <a className="btn" href={pdfUrl} target="_blank" rel="noreferrer">Ver</a>
-              {canShare && <button className="btn" onClick={share}>Compartir…</button>}
-            </div>
-          </section>
-        )}
+        <ClaimHistory claimId={claimId} />
       </main>
 
       <footer className="actionbar">
-        <button className="btn" onClick={openCamera} disabled={!!busy}>📷 Cámara</button>
-        <button className="btn" onClick={() => fileInput.current?.click()} disabled={!!busy}>📁 Archivos</button>
-        <button className="btn primary" onClick={generate} disabled={!!busy || pages.length === 0}>Generar PDF</button>
+        <button className="btn" onClick={openCamera}>📷 Cámara</button>
+        <button className="btn" onClick={() => fileInput.current?.click()}>📁 Archivos</button>
       </footer>
 
       <input ref={fileInput} type="file" hidden multiple accept="image/*,application/pdf"
@@ -170,19 +207,20 @@ export function ClaimView({ claimId }: { claimId: string }) {
         onChange={(e) => {
           const f = e.target.files?.[0]
           e.target.value = ''
-          if (f) run('Procesando foto…', () => onCameraPhoto(f))
+          if (f) onCameraPhoto(f)
         }} />
-
-      {busy && <div className="busy" role="status"><div className="spinner" />{busy}</div>}
 
       {camera && (
         <CameraCapture
           onCapture={onCameraPhoto}
+          pending={queue.pending}
           onClose={() => setCamera(false)}
           onUnavailable={() => { setCamera(false); cameraInput.current?.click() }}
         />
       )}
-      {editingPage && <PageEditor page={editingPage} onClose={() => { setEditing(undefined); setPdf(undefined) }} />}
-    </div>
+      {editingPage && (
+        <PageEditor page={editingPage} onClose={() => setEditing(undefined)} onSaved={pagesChanged} />
+      )}
+    </>
   )
 }
