@@ -1,0 +1,29 @@
+import { useExports, useStatusHistory } from '../data/queries'
+import { STATUS_LABELS } from '../data/types'
+
+const CHANNEL_LABELS = { compartir: 'Compartido', descarga: 'Descargado', correo: 'Enviado por correo', drive: 'Subido a Drive', onedrive: 'Subido a OneDrive' }
+const when = (iso: string) => new Date(iso).toLocaleString('es-CR', { dateStyle: 'medium', timeStyle: 'short' })
+
+export function ClaimHistory({ claimId }: { claimId: string }) {
+  const { data: history } = useStatusHistory(claimId)
+  const { data: exports } = useExports(claimId)
+  const events = [
+    ...(history ?? []).map((h) => ({
+      at: h.changed_at, key: `h${h.id}`,
+      text: h.old_status ? `Estado: ${STATUS_LABELS[h.old_status]} → ${STATUS_LABELS[h.new_status]}` : `Creado como ${STATUS_LABELS[h.new_status].toLowerCase()}`,
+    })),
+    ...(exports ?? []).map((e) => ({
+      at: e.created_at, key: e.id,
+      text: `${CHANNEL_LABELS[e.channel]}: ${e.file_name ?? 'PDF'}${e.page_count ? ` (${e.page_count} págs.)` : ''}`,
+    })),
+  ].sort((a, b) => b.at.localeCompare(a.at))
+  if (!events.length) return null
+  return (
+    <details className="history">
+      <summary>Historial ({events.length})</summary>
+      <ul>
+        {events.map((e) => <li key={e.key}><span className="muted">{when(e.at)}</span> {e.text}</li>)}
+      </ul>
+    </details>
+  )
+}

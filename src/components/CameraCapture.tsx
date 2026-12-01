@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { canvasToBlob, makeCanvas } from '../lib/image'
 
 interface Props {
-  onCapture: (photo: Blob) => Promise<void>
+  /** Should return quickly: heavy processing/upload happens in the background queue. */
+  onCapture: (photo: Blob) => void | Promise<void>
+  /** Photos still being processed/uploaded. */
+  pending?: number
   onClose: () => void
   /** Called when the live camera can't start (no permission, no HTTPS…). */
   onUnavailable: () => void
 }
 
 /** Full-screen live camera for scanning several sheets in a row. */
-export function CameraCapture({ onCapture, onClose, onUnavailable }: Props) {
+export function CameraCapture({ onCapture, pending = 0, onClose, onUnavailable }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const [ready, setReady] = useState(false)
   const [processing, setProcessing] = useState(false)
@@ -68,6 +71,7 @@ export function CameraCapture({ onCapture, onClose, onUnavailable }: Props) {
       <div className="camera-guide" aria-hidden />
       <div className="camera-top">
         <span>{ready ? 'Encuadra el documento sobre un fondo oscuro' : 'Iniciando cámara…'}</span>
+        {pending > 0 && <span className="camera-pending">Subiendo {pending} {pending === 1 ? 'foto' : 'fotos'}…</span>}
         {error && <span className="alert">{error}</span>}
       </div>
       <div className="camera-bar">

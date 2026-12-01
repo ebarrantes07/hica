@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Page, PageEdit } from '../db'
+import { getBlob } from '../data/api'
+import type { ClaimPage, PageEdit } from '../data/types'
 import { useObjectUrl } from '../hooks'
 import { FILTER_LABELS, type FilterName } from '../lib/filters'
 import { isConvex, type Pt, type Quad } from '../lib/geometry'
@@ -72,16 +73,24 @@ function CropStep({ imageUrl, quad, onChange }: { imageUrl: string; quad: Quad; 
   )
 }
 
-export function PageEditor({ page, onClose }: { page: Page; onClose: () => void }) {
-  const imageUrl = useObjectUrl(page.original)
+export function PageEditor({ page, onClose, onSaved }: { page: ClaimPage; onClose: () => void; onSaved: () => void }) {
+  const [original, setOriginal] = useState<Blob>()
+  const imageUrl = useObjectUrl(original)
   const [edit, setEdit] = useState<PageEdit>(() => page.edit ?? DEFAULT_EDIT)
   const [step, setStep] = useState<'crop' | 'adjust'>('crop')
   const [source, setSource] = useState<HTMLCanvasElement>()
   const [saving, setSaving] = useState(false)
   const [note, setNote] = useState<string>()
+  const [error, setError] = useState<string>()
   const preview = useRef<HTMLCanvasElement>(null)
 
-  useEffect(() => { blobToCanvas(page.original).then(setSource) }, [page.original])
+  useEffect(() => {
+    let cancelled = false
+    getBlob(page.original_path)
+      .then(async (b) => { if (cancelled) return; setOriginal(b); const c = await blobToCanvas(b); if (!cancelled) setSource(c) })
+      .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : String(e)) })
+    return () => { cancelled = true }
+  }, [page.original_path])
 
   const rectified: Raster | undefined = useMemo(
     () => (step === 'adjust' && source ? rectify(source, edit.quad, PREVIEW_MAX) : undefined),
@@ -104,8 +113,10 @@ export function PageEditor({ page, onClose }: { page: Page; onClose: () => void 
   }
 
   const save = async () => {
-    setSaving(true)
-    try { await saveEdit(page, edit); onClose() } finally { setSaving(false) }
+    setSaving(true); setError(undefined)
+    try { await saveEdit(page, edit); onSaved(); onClose() }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    finally { setSaving(false) }
   }
 
   return (
@@ -117,12 +128,14 @@ export function PageEditor({ page, onClose }: { page: Page; onClose: () => void 
       </header>
 
       <div className="stage">
+        {!imageUrl && !error && <div className="spinner" />}
         {step === 'crop' && imageUrl && <CropStep imageUrl={imageUrl} quad={edit.quad} onChange={(quad) => set({ quad })} />}
         {step === 'adjust' && <canvas ref={preview} className="preview" />}
       </div>
 
       {step === 'crop' ? (
         <div className="tools">
+          {error && <p className="note">{error}</p>}
           {note && <p className="note">{note}</p>}
           {!valid && <p className="note">Las esquinas se cruzan. Corrígelas para continuar.</p>}
           <div className="row">
@@ -133,6 +146,7 @@ export function PageEditor({ page, onClose }: { page: Page; onClose: () => void 
         </div>
       ) : (
         <div className="tools">
+          {error && <p className="note">{error}</p>}
           <div className="chips" role="radiogroup" aria-label="Filtro">
             {(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => (
               <button key={f} role="radio" aria-checked={edit.filter === f}

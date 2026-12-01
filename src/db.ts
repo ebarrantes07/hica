@@ -1,76 +1,64 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Adjustments } from './lib/filters'
-import type { Quad } from './lib/geometry'
+import type { PageCategory, PageEdit } from './data/types'
 
-export type ClaimStatus = 'borrador' | 'presentado' | 'en_tramite' | 'pagado' | 'rechazado'
+/**
+ * Local IndexedDB. Since phase 1 the data lives in Supabase; locally we only keep
+ * - `blobs`: a cache of files downloaded from / uploaded to Storage, keyed by their path
+ *   (paths never change content, so the cache never goes stale), and
+ * - `claims`/`pages`: claims made with the first offline prototype, kept until they are
+ *   uploaded with "Subir a la nube".
+ */
 
-export interface Claim {
+export type LegacyStatus = 'borrador' | 'presentado' | 'en_tramite' | 'pagado' | 'rechazado'
+
+export interface LegacyClaim {
   id: string
   title: string
   patientName?: string
-  /** ISO date (YYYY-MM-DD) of the medical visit. */
   serviceDate?: string
-  /** Reserved for the metadata module. */
-  status: ClaimStatus
-  /** Page ids in document order. */
+  status: LegacyStatus
   pageOrder: string[]
   createdAt: number
   updatedAt: number
 }
 
-export type PageCategory = 'formulario' | 'factura' | 'resultado' | 'receta' | 'otro'
-
-export const CATEGORY_LABELS: Record<PageCategory, string> = {
-  formulario: 'Formulario de reclamo',
-  factura: 'Factura',
-  resultado: 'Resultado de examen',
-  receta: 'Receta',
-  otro: 'Otro',
-}
-
-export interface PageEdit extends Adjustments {
-  /** Crop corners normalised to 0..1 of the original image (TL, TR, BR, BL). */
-  quad: Quad
-  /** Clockwise rotation applied after cropping. */
-  rotation: 0 | 90 | 180 | 270
-}
-
-export interface Page {
+export interface LegacyPage {
   id: string
   claimId: string
   kind: 'image' | 'pdf'
   category: PageCategory
   name: string
-  /** Image: normalised JPEG of the original capture. PDF: the file as imported. */
   original: Blob
-  /** Image only: result after crop/perspective/filters (JPEG). */
   processed?: Blob
   thumb?: Blob
   edit?: PageEdit
-  /** PDF only. */
   pdfPageCount?: number
   createdAt: number
 }
 
+export interface CachedBlob {
+  path: string
+  blob: Blob
+  cachedAt: number
+}
+
 export const db = new Dexie('hica') as Dexie & {
-  claims: EntityTable<Claim, 'id'>
-  pages: EntityTable<Page, 'id'>
+  claims: EntityTable<LegacyClaim, 'id'>
+  pages: EntityTable<LegacyPage, 'id'>
+  blobs: EntityTable<CachedBlob, 'path'>
 }
 
 db.version(1).stores({
   claims: 'id, updatedAt, status',
   pages: 'id, claimId',
 })
+db.version(2).stores({
+  claims: 'id, updatedAt, status',
+  pages: 'id, claimId',
+  blobs: 'path, cachedAt',
+})
 
-export const newId = () => crypto.randomUUID()
-
-export async function touchClaim(id: string, patch: Partial<Claim> = {}) {
-  await db.claims.update(id, { ...patch, updatedAt: Date.now() })
-}
-
-export async function deleteClaim(id: string) {
-  await db.transaction('rw', db.claims, db.pages, async () => {
-    await db.pages.where('claimId').equals(id).delete()
-    await db.claims.delete(id)
-  })
+/** Drops cached files (on sign-out: health data should not linger on the device). */
+export async function clearBlobCache() {
+  await db.blobs.clear()
 }
