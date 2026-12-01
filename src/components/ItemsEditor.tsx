@@ -3,6 +3,7 @@ import * as api from '../data/api'
 import { useQueryClient } from '@tanstack/react-query'
 import { keys } from '../data/queries'
 import { ITEM_KIND_LABELS, type Claim, type ClaimItem, type ItemKind } from '../data/types'
+import { CatalogSelect } from './Catalogs'
 import { AmountInput, TextField } from './fields'
 
 export function ItemsEditor({ claim, items, onChanged }: { claim: Claim; items: ClaimItem[]; onChanged: () => void }) {
@@ -36,8 +37,8 @@ export function ItemsEditor({ claim, items, onChanged }: { claim: Claim; items: 
           </label>
           <TextField label="Descripción" value={it.description} placeholder="Qué se pagó"
             onCommit={(v) => run(() => api.updateItem(it.id, { description: v }))} />
-          <TextField label="Proveedor" value={it.provider} placeholder="Farmacia, laboratorio…"
-            onCommit={(v) => run(() => api.updateItem(it.id, { provider: v }))} />
+          <CatalogSelect table="providers" label="Proveedor" value={it.provider_id}
+            onChange={(id) => run(() => api.updateItem(it.id, { provider_id: id }))} />
           <TextField label="N.º de factura" value={it.invoice_number}
             onCommit={(v) => run(() => api.updateItem(it.id, { invoice_number: v }))} />
           <TextField label="Fecha" type="date" value={it.item_date}

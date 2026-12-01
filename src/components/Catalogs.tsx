@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { deleteCatalog, saveCatalog, type CatalogName, type CatalogRow } from '../data/api'
 import { keys, useCatalog } from '../data/queries'
 import { navigate } from '../hooks'
+import { PROVIDER_KIND_LABELS } from '../data/types'
 import { fold } from '../lib/format'
 import { Dialog } from './Dialog'
 
@@ -13,6 +14,10 @@ interface Field {
   required?: boolean
   /** Suggestions (datalist). */
   options?: string[]
+  /** Fixed choices (value → label), shown as a select. */
+  choices?: Record<string, string>
+  /** Initial value for new rows. */
+  default?: string
   placeholder?: string
 }
 
@@ -28,8 +33,6 @@ const CATALOGS: Record<CatalogName, { title: string; singular: string; fields: F
     fields: [
       { key: 'name', label: 'Nombre', required: true },
       { key: 'relationship', label: 'Parentesco', options: ['Titular', 'Cónyuge', 'Hijo', 'Hija', 'Padre', 'Madre', 'Otro'] },
-      { key: 'birth_date', label: 'Fecha de nacimiento', type: 'date' },
-      { key: 'policy_number', label: 'Póliza o carné' },
     ],
   },
   doctors: {
@@ -39,7 +42,14 @@ const CATALOGS: Record<CatalogName, { title: string; singular: string; fields: F
       { key: 'specialty', label: 'Especialidad', options: SPECIALTIES },
       { key: 'medical_code', label: 'Código médico' },
       { key: 'clinic', label: 'Clínica o consultorio' },
-      { key: 'phone', label: 'Teléfono', type: 'tel' },
+    ],
+  },
+  providers: {
+    title: 'Proveedores', singular: 'proveedor',
+    fields: [
+      { key: 'name', label: 'Nombre', required: true, placeholder: 'Farmacia Fischel, Hospital Clínica Bíblica…' },
+      { key: 'kind', label: 'Tipo', choices: PROVIDER_KIND_LABELS, default: 'farmacia' },
+      { key: 'tax_id', label: 'Cédula física o jurídica', placeholder: 'Opcional' },
     ],
   },
   insurers: {
@@ -47,7 +57,6 @@ const CATALOGS: Record<CatalogName, { title: string; singular: string; fields: F
     fields: [
       { key: 'name', label: 'Nombre', required: true },
       { key: 'claims_email', label: 'Correo de reclamos', type: 'email' },
-      { key: 'policy_number', label: 'Número de póliza' },
     ],
   },
 }
@@ -66,7 +75,7 @@ export function CatalogForm<K extends CatalogName>({ table, initial, initialName
   const qc = useQueryClient()
   const { data: rows } = useCatalog(table)
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(def.fields.map((f) => [f.key, initial ? val(initial, f.key) : f.key === 'name' ? initialName ?? '' : ''])))
+    Object.fromEntries(def.fields.map((f) => [f.key, initial ? val(initial, f.key) : f.key === 'name' ? initialName ?? '' : f.default ?? ''])))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
 
@@ -94,9 +103,15 @@ export function CatalogForm<K extends CatalogName>({ table, initial, initialName
       {def.fields.map((f) => (
         <label key={f.key}>
           {f.label}{f.required && ' *'}
-          <input type={f.type ?? 'text'} required={f.required} placeholder={f.placeholder} value={values[f.key]}
-            list={f.options ? `dl-${table}-${f.key}` : undefined}
-            onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))} />
+          {f.choices ? (
+            <select value={values[f.key]} onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}>
+              {Object.entries(f.choices).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          ) : (
+            <input type={f.type ?? 'text'} required={f.required} placeholder={f.placeholder} value={values[f.key]}
+              list={f.options ? `dl-${table}-${f.key}` : undefined}
+              onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))} />
+          )}
           {f.options && (
             <datalist id={`dl-${table}-${f.key}`}>
               {[...new Set([...extra, ...f.options])].map((o) => <option key={o} value={o} />)}
@@ -115,9 +130,10 @@ export function CatalogForm<K extends CatalogName>({ table, initial, initialName
 
 function describe(table: CatalogName, row: AnyRow): string {
   switch (table) {
-    case 'patients': { const r = row as CatalogRow['patients']; return [r.relationship, r.policy_number && `Póliza ${r.policy_number}`].filter(Boolean).join(' · ') }
+    case 'patients': return (row as CatalogRow['patients']).relationship ?? ''
     case 'doctors': { const r = row as CatalogRow['doctors']; return [r.specialty, r.clinic].filter(Boolean).join(' · ') }
-    case 'insurers': { const r = row as CatalogRow['insurers']; return [r.claims_email, r.policy_number && `Póliza ${r.policy_number}`].filter(Boolean).join(' · ') }
+    case 'providers': return PROVIDER_KIND_LABELS[(row as CatalogRow['providers']).kind]
+    case 'insurers': return (row as CatalogRow['insurers']).claims_email ?? ''
   }
 }
 
@@ -186,12 +202,20 @@ export function CatalogScreen({ tab }: { tab: CatalogName }) {
 
 const NEW = '__new__'
 
+function optionHint(table: CatalogName, row: AnyRow): string {
+  if (table === 'doctors') { const s = (row as CatalogRow['doctors']).specialty; return s ? ` · ${s}` : '' }
+  if (table === 'providers') return ` · ${PROVIDER_KIND_LABELS[(row as CatalogRow['providers']).kind]}`
+  return ''
+}
+
 /** Select for a catalog with an "add new…" option that opens the form in a dialog. */
-export function CatalogSelect({ table, value, onChange, label }: {
+export function CatalogSelect({ table, value, onChange, label, initialName }: {
   table: CatalogName
   value: string | null
   onChange: (id: string | null) => void
   label: string
+  /** Prefills the name when adding a new entry. */
+  initialName?: string
 }) {
   const def = CATALOGS[table]
   const { data: rows } = useCatalog(table)
@@ -209,7 +233,7 @@ export function CatalogSelect({ table, value, onChange, label }: {
         <option value="">— Sin {def.singular} —</option>
         {options.map((r) => (
           <option key={r.id} value={r.id}>
-            {r.name}{table === 'doctors' && (r as CatalogRow['doctors']).specialty ? ` · ${(r as CatalogRow['doctors']).specialty}` : ''}
+            {r.name}{optionHint(table, r)}
           </option>
         ))}
         <option value={NEW}>+ Agregar {def.singular}…</option>
@@ -217,7 +241,7 @@ export function CatalogSelect({ table, value, onChange, label }: {
     </label>
     {adding && (
       <Dialog title={`Nuevo ${def.singular}`} onClose={() => setAdding(false)}>
-        <CatalogForm table={table} onSaved={(r) => { setAdding(false); onChange(r.id) }} onCancel={() => setAdding(false)} />
+        <CatalogForm table={table} initialName={initialName} onSaved={(r) => { setAdding(false); onChange(r.id) }} onCancel={() => setAdding(false)} />
       </Dialog>
     )}
     </>

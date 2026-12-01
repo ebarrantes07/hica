@@ -13,7 +13,7 @@ function Shell() {
   const route = useHashRoute()
   const { session } = useAuth()
   const claim = route.match(/^\/reclamo\/([\w-]+)/)
-  const catalog = route.match(/^\/catalogos(?:\/(patients|doctors|insurers))?/)
+  const catalog = route.match(/^\/catalogos(?:\/(patients|doctors|providers|insurers))?/)
   const section = catalog ? 'catalogos' : 'reclamos'
 
   const logout = () => {
