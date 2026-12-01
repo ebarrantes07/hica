@@ -8,8 +8,8 @@ import { formatMoney } from '../lib/format'
 import { pdfSourcePath } from '../lib/pages'
 import { buildClaimPdf, pdfFileName } from '../lib/pdf'
 
-/** Default order for the PDF: claim form first, then invoices, prescriptions, results, other. */
-const CATEGORY_ORDER = ['formulario', 'factura', 'receta', 'resultado', 'otro'] as const
+/** Default order for the PDF: claim form first, then prescriptions, invoices, results, other. */
+const CATEGORY_ORDER = ['formulario', 'receta', 'factura', 'resultado', 'otro'] as const
 
 interface Built {
   blob: Blob
@@ -119,7 +119,7 @@ export function PdfPanel({ claim, pages, patientName, doctorName, busyUploading,
       </div>
       <label className="check">
         <input type="checkbox" checked={sorted} onChange={(e) => setSorted(e.target.checked)} />
-        Ordenar por tipo (formulario, facturas, recetas, resultados)
+        Ordenar por tipo (formulario, recetas, facturas, resultados)
       </label>
       {busyUploading && <p className="muted">Espera a que terminen de subir las páginas.</p>}
       {pdf && !current && <p className="muted">Cambiaron los documentos; vuelve a generar el PDF.</p>}
