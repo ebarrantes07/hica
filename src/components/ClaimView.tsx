@@ -172,7 +172,7 @@ export function ClaimView({ claimId }: { claimId: string }) {
         <h2 className="section-title">
           Detalle del monto <span className="muted">· Total {formatMoney(itemsTotal, claim.currency)}</span>
         </h2>
-        <ItemsEditor claim={claim} items={items ?? []} onChanged={refresh} />
+        <ItemsEditor claim={claim} items={items ?? []} pages={pages} onChanged={refresh} />
 
         <h2 className="section-title">Estado del reclamo</h2>
         <StatusPanel claim={claim} save={save} />

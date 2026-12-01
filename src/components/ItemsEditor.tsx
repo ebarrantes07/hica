@@ -2,13 +2,15 @@ import { useState } from 'react'
 import * as api from '../data/api'
 import { useQueryClient } from '@tanstack/react-query'
 import { keys } from '../data/queries'
-import { ITEM_KIND_LABELS, type Claim, type ClaimItem, type ItemKind } from '../data/types'
+import { ITEM_KIND_LABELS, type Claim, type ClaimItem, type ClaimPage, type ItemKind } from '../data/types'
 import { CatalogSelect } from './Catalogs'
 import { AmountInput, TextField } from './fields'
+import { InvoiceSuggestions } from './InvoiceSuggestions'
 
-export function ItemsEditor({ claim, items, onChanged }: { claim: Claim; items: ClaimItem[]; onChanged: () => void }) {
+export function ItemsEditor({ claim, items, pages, onChanged }: { claim: Claim; items: ClaimItem[]; pages: ClaimPage[]; onChanged: () => void }) {
   const qc = useQueryClient()
   const [error, setError] = useState<string>()
+  const [reading, setReading] = useState(false)
 
   const run = async (fn: () => Promise<unknown>) => {
     setError(undefined)
@@ -26,7 +28,7 @@ export function ItemsEditor({ claim, items, onChanged }: { claim: Claim; items: 
 
   return (
     <section className="items">
-      {items.length === 0 && <p className="muted">Agrega una línea por factura: consulta, medicamentos, exámenes…</p>}
+      {items.length === 0 && <p className="muted">Agrega una línea por factura, o usa «Leer facturas» para sacarlas de las fotos, PDF o XML.</p>}
       {items.map((it) => (
         <div key={it.id} className="card item-row">
           <label>
@@ -50,7 +52,14 @@ export function ItemsEditor({ claim, items, onChanged }: { claim: Claim; items: 
         </div>
       ))}
       {error && <p className="alert" role="alert">{error}</p>}
-      <button className="btn" onClick={add}>+ Agregar línea</button>
+      <div className="row">
+        <button className="btn" onClick={add}>+ Agregar línea</button>
+        <button className="btn" onClick={() => setReading(true)}>🧾 Leer facturas</button>
+      </div>
+      {reading && (
+        <InvoiceSuggestions claim={claim} items={items} pages={pages}
+          onClose={() => setReading(false)} onSaved={onChanged} />
+      )}
     </section>
   )
 }
