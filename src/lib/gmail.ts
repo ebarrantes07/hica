@@ -8,7 +8,7 @@
  */
 
 /** The client ID is public by design (it is visible in every Google sign-in URL). */
-const GOOGLE_CLIENT_ID = ''
+const GOOGLE_CLIENT_ID = '383691818461-j2htqev93audeis24gi9a1ruavuntqva.apps.googleusercontent.com'
 
 export const gmailClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) || GOOGLE_CLIENT_ID
 export const gmailConfigured = Boolean(gmailClientId)
