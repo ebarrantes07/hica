@@ -97,7 +97,7 @@ export const isEmail = (s: string) => /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>
 // Google sign-in (token only, no Google login for the app itself)
 // ---------------------------------------------------------------------------
 
-interface TokenResponse { access_token?: string; expires_in?: number; error?: string; error_description?: string }
+interface TokenResponse { access_token?: string; expires_in?: number; scope?: string; error?: string; error_description?: string }
 interface TokenClient { requestAccessToken: (o?: { prompt?: string; login_hint?: string }) => void }
 declare global {
   interface Window {
@@ -156,6 +156,12 @@ export function requestToken(): Promise<string> {
             : `Google no dio permiso (${r.error_description ?? r.error ?? 'error'}).`))
           return
         }
+        if (!r.scope?.includes('gmail.send')) {
+          oauth2.revoke(r.access_token)
+          reject(new Error('Google no dio permiso para enviar correo. Toca Enviar otra vez y, en la ventana de Google, '
+            + 'marca la casilla «Enviar correo electrónico en tu nombre».'))
+          return
+        }
         token = { value: r.access_token, expires: Date.now() + (r.expires_in ?? 3600) * 1000 }
         resolve(r.access_token)
       },
@@ -177,8 +183,30 @@ export function forgetGmail() {
   try { localStorage.removeItem(ACCOUNT_KEY) } catch { /* ignore */ }
 }
 
+export class GmailError extends Error {
+  status: number
+  constructor(status: number, message: string) { super(message); this.status = status }
+}
+
+function gmailMessage(status: number, detail: string): string {
+  if (status === 403 && /has not been used|is disabled|SERVICE_DISABLED/i.test(detail)) {
+    return 'La API de Gmail no está habilitada en el proyecto de Google Cloud. Habilítala en '
+      + 'console.cloud.google.com/apis/library/gmail.googleapis.com y espera unos minutos.'
+  }
+  if (status === 403 && /insufficient/i.test(detail)) {
+    token = undefined
+    return 'Falta el permiso de enviar correo. Toca Enviar otra vez y marca la casilla de enviar correo en la ventana de Google.'
+  }
+  return `Gmail rechazó el envío (${status}${detail ? `: ${detail}` : ''}).`
+}
+
 async function google<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token?.value}` } })
+  let res: Response
+  try {
+    res = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token?.value}` } })
+  } catch {
+    throw new Error('No se pudo conectar con Gmail. Revisa la conexión a internet e intenta de nuevo.')
+  }
   if (res.status === 401) {
     token = undefined
     throw new Error('El permiso de Gmail venció. Toca Enviar otra vez.')
@@ -186,7 +214,7 @@ async function google<T>(url: string, init: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     let detail = ''
     try { detail = (await res.json())?.error?.message ?? '' } catch { /* ignore */ }
-    throw new Error(`Gmail rechazó el envío (${res.status}${detail ? `: ${detail}` : ''}).`)
+    throw new GmailError(res.status, gmailMessage(res.status, detail))
   }
   return res.json() as Promise<T>
 }
@@ -201,6 +229,17 @@ export async function accountEmail(): Promise<string | undefined> {
 /** Sends the message; it lands in the person's Gmail "Sent" folder. Returns Gmail's message id. */
 export async function sendGmail(msg: MailMessage): Promise<string> {
   const mime = buildMime(msg)
+  // The plain JSON endpoint returns readable errors (with CORS headers); the /upload one hides them
+  // from the browser as "Failed to fetch", so it is only used when the message is too big for JSON.
+  const raw = btoa(mime).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  try {
+    const r = await google<{ id: string }>('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }),
+    })
+    return r.id
+  } catch (e) {
+    if (!(e instanceof GmailError && e.status === 413)) throw e
+  }
   const r = await google<{ id: string }>(
     'https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media',
     { method: 'POST', headers: { 'Content-Type': 'message/rfc822' }, body: mime },
