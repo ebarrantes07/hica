@@ -234,3 +234,16 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 a.btn { color: inherit; }
 a.btn.primary { color: var(--primary-text); }
 .icon-btn.account { font-size: .9rem; color: var(--muted); padding: 0 10px; }
+
+/* Enviar por correo */
+.send-btn { width: 100%; font-size: 1.05rem; min-height: 52px; }
+.row.center { justify-content: center; }
+.icon-row { gap: 4px; }
+.icon-btn.labeled { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 14px; color: var(--muted); text-decoration: none; font-size: .75rem; }
+.icon-btn.labeled:hover { color: var(--primary); background: var(--surface); }
+.small { font-size: .8rem; margin: 0; }
+.ok-note { margin: 4px 0 16px; line-height: 1.4; }
+.form textarea { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--bg); color: var(--text); font: inherit; font-size: .95rem; width: 100%; resize: vertical; }
+.form .row.center .link-btn { align-self: center; }
+.form label.check { flex-direction: row; }
+.form label.check input { width: 18px; flex: none; }
