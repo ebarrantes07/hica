@@ -49,7 +49,6 @@ const CATALOGS: Record<CatalogName, { title: string; singular: string; fields: F
     fields: [
       { key: 'name', label: 'Nombre', required: true, placeholder: 'Farmacia Fischel, Hospital Clínica Bíblica…' },
       { key: 'kind', label: 'Tipo', choices: PROVIDER_KIND_LABELS, default: 'farmacia' },
-      { key: 'tax_id', label: 'Cédula física o jurídica', placeholder: 'Opcional' },
     ],
   },
   insurers: {

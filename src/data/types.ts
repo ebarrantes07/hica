@@ -79,8 +79,6 @@ export interface Insurer extends Owned {
 export interface Provider extends Owned {
   name: string
   kind: ProviderKind
-  /** Cédula física o jurídica. */
-  tax_id: string | null
   archived: boolean
 }
 

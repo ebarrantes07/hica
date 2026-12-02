@@ -352,18 +352,12 @@ export function mergeReadings(readings: Reading[]): Reading[] {
 // Provider catalog
 // ---------------------------------------------------------------------------
 
-const digits = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '').replace(/^0+/, '')
 const nameKey = (s: string | null | undefined) =>
   fold(s).replace(/\b(s\.?\s?a|s\.?\s?r\.?\s?l|ltda|limitada|sociedad anonima|de|del|la|el)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim()
 
-/** Finds the catalog provider for an invoice: same cédula first, then same name. */
-export function matchProvider(providers: Provider[], d: Pick<InvoiceData, 'provider' | 'providerId'>): Provider | null {
+/** Finds the catalog provider for an invoice by name. */
+export function matchProvider(providers: Provider[], d: Pick<InvoiceData, 'provider'>): Provider | null {
   const active = providers.filter((p) => !p.archived)
-  const id = digits(d.providerId)
-  if (id) {
-    const byId = active.find((p) => digits(p.tax_id) === id)
-    if (byId) return byId
-  }
   const n = nameKey(d.provider)
   if (n.length < 3) return null
   return active.find((p) => nameKey(p.name) === n)

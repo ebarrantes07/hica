@@ -79,7 +79,7 @@ describe.skipIf(!url || !anon || !service)('Supabase schema (fase 1)', () => {
 
   it('links line items to providers of the same user only', async () => {
     const [a, b] = users
-    const prov = (await a.client.from('providers').insert({ name: 'Farmacia Fischel', kind: 'farmacia', tax_id: '3101012345' }).select().single()).data!
+    const prov = (await a.client.from('providers').insert({ name: 'Farmacia Fischel', kind: 'farmacia' }).select().single()).data!
     expect(prov.kind).toBe('farmacia')
     const claimA = (await a.client.from('claims').insert({ title: 'con proveedor' }).select().single()).data!
     const item = await a.client.from('claim_items').insert({ claim_id: claimA.id, amount: 5000, provider_id: prov.id }).select().single()
