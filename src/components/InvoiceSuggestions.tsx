@@ -129,7 +129,7 @@ export function InvoiceSuggestions({ claim, items, pages, onClose, onSaved }: {
           providerId = created.get(name.toLowerCase()) ?? null
           if (!providerId) {
             const p = await api.saveCatalog('providers', {
-              name, kind: guessProviderKind(name, s.kind), tax_id: s.data.providerId,
+              name, kind: guessProviderKind(name, s.kind),
             })
             created.set(name.toLowerCase(), p.id)
             providerId = p.id

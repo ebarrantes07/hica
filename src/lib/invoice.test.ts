@@ -169,15 +169,15 @@ describe('mergeReadings', () => {
 })
 
 describe('provider catalog', () => {
-  const prov = (id: string, name: string, tax_id: string | null = null, archived = false) =>
-    ({ id, name, tax_id, archived, kind: 'otro', owner_id: 'u', created_at: '' }) as Provider
-  const list = [prov('a', 'Farmacia Fischel', '3-101-000111'), prov('b', 'Laboratorio Echandi'), prov('c', 'Hospital Viejo', null, true)]
+  const prov = (id: string, name: string, archived = false) =>
+    ({ id, name, archived, kind: 'otro', owner_id: 'u', created_at: '' }) as Provider
+  const list = [prov('a', 'Farmacia Fischel'), prov('b', 'Laboratorio Echandi'), prov('c', 'Hospital Viejo', true)]
 
-  it('matches by cédula, then by name', () => {
-    expect(matchProvider(list, { provider: 'otro nombre', providerId: '3101000111' })?.id).toBe('a')
-    expect(matchProvider(list, { provider: 'LABORATORIO ECHANDI S.A.', providerId: null })?.id).toBe('b')
-    expect(matchProvider(list, { provider: 'Hospital Viejo', providerId: null })).toBeNull()
-    expect(matchProvider(list, { provider: null, providerId: null })).toBeNull()
+  it('matches by name', () => {
+    expect(matchProvider(list, { provider: 'FARMACIA FISCHEL S.A.' })?.id).toBe('a')
+    expect(matchProvider(list, { provider: 'LABORATORIO ECHANDI S.A.' })?.id).toBe('b')
+    expect(matchProvider(list, { provider: 'Hospital Viejo' })).toBeNull()
+    expect(matchProvider(list, { provider: null })).toBeNull()
   })
   it('guesses the provider type', () => {
     expect(guessProviderKind('Farmacia Sucre', 'otro')).toBe('farmacia')
