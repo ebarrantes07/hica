@@ -144,6 +144,19 @@ export async function listItems(claimId: string): Promise<ClaimItem[]> {
   ) as ClaimItem[]
 }
 
+/** Kind and amount of every line, for the metrics. Read in pages: the API returns at most 1000 rows per request. */
+export async function listAllItems(): Promise<Pick<ClaimItem, 'claim_id' | 'kind' | 'amount'>[]> {
+  const size = 1000
+  const out: Pick<ClaimItem, 'claim_id' | 'kind' | 'amount'>[] = []
+  for (;;) {
+    const rows = check(
+      await supabase.from('claim_items').select('claim_id, kind, amount').order('id').range(out.length, out.length + size - 1),
+    ) as Pick<ClaimItem, 'claim_id' | 'kind' | 'amount'>[]
+    out.push(...rows)
+    if (rows.length < size) return out
+  }
+}
+
 export type ItemPatch = Partial<Omit<ClaimItem, 'id' | 'owner_id' | 'created_at' | 'claim_id'>>
 
 export async function addItem(claimId: string, fields: ItemPatch): Promise<ClaimItem> {
