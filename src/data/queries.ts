@@ -11,6 +11,8 @@ export const queryClient = new QueryClient({
 export const keys = {
   catalog: (t: api.CatalogName) => ['catalog', t] as const,
   claims: ['claims'] as const,
+  /** Under 'claims' so that refreshing the list refreshes it too. */
+  allItems: ['claims', 'items'] as const,
   claim: (id: string) => ['claim', id] as const,
   items: (id: string) => ['claim', id, 'items'] as const,
   pages: (id: string) => ['claim', id, 'pages'] as const,
@@ -23,6 +25,7 @@ export const useCatalog = <K extends api.CatalogName>(t: K) =>
   useQuery({ queryKey: keys.catalog(t), queryFn: () => api.listCatalog(t) })
 
 export const useClaims = () => useQuery({ queryKey: keys.claims, queryFn: api.listClaims })
+export const useAllItems = () => useQuery({ queryKey: keys.allItems, queryFn: api.listAllItems })
 export const useClaim = (id: string) => useQuery({ queryKey: keys.claim(id), queryFn: () => api.getClaim(id) })
 export const useItems = (id: string) => useQuery({ queryKey: keys.items(id), queryFn: () => api.listItems(id) })
 export const usePages = (id: string) => useQuery({ queryKey: keys.pages(id), queryFn: () => api.listPages(id) })

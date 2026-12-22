@@ -17,6 +17,8 @@ Aplicación web (PWA, funciona en móvil y PC) para armar los reclamos a la aseg
 - **PDF** armado en el dispositivo; compartir (menú del sistema), descargar o ver. Se guarda una copia de
   lo enviado y se puede marcar el reclamo como presentado.
 - **Lista** con búsqueda (sin tildes), filtros por año, estado y paciente, y totales reclamado/pagado/pendiente.
+- **Métricas** por año: porcentaje reembolsado (total, por paciente, tipo de gasto, especialidad y doctor),
+  pendiente, rechazado, días promedio hasta el pago, reclamos por estado y montos por mes.
 - Montos en colones con formato es-CR; acepta `12 500`, `12.500,50` o `12500.50`.
 - PWA instalable. Los reclamos de la versión de prueba (solo en el dispositivo) se suben con un botón.
 
@@ -52,4 +54,4 @@ La cámara en vivo requiere HTTPS (o `localhost`). Sin ella, el botón *Cámara*
 - `src/data/` – tipos, acceso a Supabase (`api.ts`), consultas con TanStack Query, cola de subida
 - `src/db.ts` – caché local de archivos (IndexedDB) y datos de la versión de prueba
 - `src/lib/` – imagen (geometría, detección, filtros), PDF, páginas, formatos es-CR, filtros de la lista
-- `src/components/` – pantallas: login, lista, reclamo, catálogos, cámara, editor
+- `src/components/` – pantallas: login, lista, reclamo, métricas, catálogos, cámara, editor

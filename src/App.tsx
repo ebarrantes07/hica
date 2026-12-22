@@ -4,6 +4,7 @@ import { CatalogScreen } from './components/Catalogs'
 import { ClaimList } from './components/ClaimList'
 import { ClaimView } from './components/ClaimView'
 import { Login, SetPassword, SetupNeeded } from './components/Login'
+import { MetricsScreen } from './components/Metrics'
 import type { CatalogName } from './data/api'
 import { anyPending } from './data/uploadQueue'
 import { useHashRoute } from './hooks'
@@ -14,7 +15,8 @@ function Shell() {
   const { session } = useAuth()
   const claim = route.match(/^\/reclamo\/([\w-]+)/)
   const catalog = route.match(/^\/catalogos(?:\/(patients|doctors|providers|insurers))?/)
-  const section = catalog ? 'catalogos' : 'reclamos'
+  const metrics = /^\/metricas/.test(route)
+  const section = catalog ? 'catalogos' : metrics ? 'metricas' : 'reclamos'
 
   const logout = () => {
     if (anyPending() && !confirm('Aún se están subiendo páginas. ¿Salir de todos modos?')) return
@@ -27,13 +29,15 @@ function Shell() {
         <img src="/favicon.svg" alt="" className="logo" />
         <nav className="mainnav" aria-label="Secciones">
           <a href="#/" className={section === 'reclamos' ? 'on' : undefined} aria-current={section === 'reclamos' ? 'page' : undefined}>Reclamos</a>
+          <a href="#/metricas" className={section === 'metricas' ? 'on' : undefined} aria-current={section === 'metricas' ? 'page' : undefined}>Métricas</a>
           <a href="#/catalogos" className={section === 'catalogos' ? 'on' : undefined} aria-current={section === 'catalogos' ? 'page' : undefined}>Catálogos</a>
         </nav>
         <button className="icon-btn account" onClick={logout} title={`Cerrar sesión (${session?.user.email})`} aria-label="Cerrar sesión">Salir</button>
       </header>
       {claim ? <ClaimView key={claim[1]} claimId={claim[1]} />
         : catalog ? <CatalogScreen tab={(catalog[1] as CatalogName) ?? 'patients'} />
-          : <ClaimList />}
+          : metrics ? <MetricsScreen />
+            : <ClaimList />}
     </div>
   )
 }
