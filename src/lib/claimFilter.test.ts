@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ClaimOverview } from '../data/types'
-import { EMPTY_FILTER, claimTitle, filterClaims, totals, yearsOf } from './claimFilter'
+import { EMPTY_FILTER, claimLines, claimTitle, filterClaims, groupByStatus, statusCounts, totals, yearsOf } from './claimFilter'
 
 const base: ClaimOverview = {
   id: '1', owner_id: 'u', created_at: '2026-02-01T10:00:00Z', updated_at: '2026-02-01T10:00:00Z', title: '',
@@ -34,6 +34,24 @@ describe('filterClaims', () => {
     expect(ids(filterClaims(claims, { ...EMPTY_FILTER, text: 'cardiologia ana' }))).toEqual(['1', '3', '4'])
     expect(ids(filterClaims(claims, { ...EMPTY_FILTER, text: 'ins-778 pediatria' }))).toEqual(['2'])
     expect(ids(filterClaims(claims, { ...EMPTY_FILTER, text: 'nadie' }))).toEqual([])
+  })
+})
+
+describe('status buttons and groups', () => {
+  it('counts each status with the other filters applied, ignoring the chosen status', () => {
+    expect(statusCounts(claims, { ...EMPTY_FILTER, year: '2026', status: 'pagado' })).toEqual({
+      all: 3, pendientes: 1, borrador: 1, presentado: 1, en_tramite: 0, pagado: 0, rechazado: 1,
+    })
+  })
+  it('groups in workflow order, without empty groups, adding up CRC only', () => {
+    expect(groupByStatus(claims).map((g) => [g.status, ids(g.claims), g.amount])).toEqual([
+      ['borrador', ['3'], 9999], ['presentado', ['1'], 50000], ['pagado', ['2'], 40000], ['rechazado', ['4'], 0],
+    ])
+  })
+  it('splits a claim into heading and second line', () => {
+    expect(claimLines(base)).toEqual(['Ana Pérez', 'Dr. Mora · Cardiología'])
+    expect(claimLines({ ...base, title: 'Mi título' })).toEqual(['Mi título', 'Ana Pérez — Dr. Mora · Cardiología'])
+    expect(claimLines({ ...base, patient_name: null })).toEqual(['Dr. Mora · Cardiología', ''])
   })
 })
 
