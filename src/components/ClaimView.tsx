@@ -9,6 +9,7 @@ import { STATUSES, STATUS_LABELS } from '../data/types'
 import { useUploadQueue } from '../data/uploadQueue'
 import { navigate } from '../hooks'
 import { formatMoney, formatPercent, reimbursedRatio } from '../lib/format'
+import { statusPatch, isLate, waitingDays, waitingText } from '../lib/tracking'
 import { addImagePage, addPdfPage, isPdfFile } from '../lib/pages'
 import { CameraCapture } from './CameraCapture'
 import { ClaimData } from './ClaimData'
@@ -18,6 +19,7 @@ import { ItemsEditor } from './ItemsEditor'
 import { PageEditor } from './PageEditor'
 import { PagesGrid } from './PagesGrid'
 import { PdfPanel } from './PdfPanel'
+import { PaidDialog } from './PaidDialog'
 import { SaveStatus } from './SaveStatus'
 import { useCameraSession } from './useCameraSession'
 
@@ -33,16 +35,24 @@ function useSaveClaim(claimId: string) {
 
 function StatusPanel({ claim, save }: { claim: Claim; save: (p: api.ClaimPatch) => Promise<boolean> }) {
   const ratio = reimbursedRatio(claim.paid_amount, claim.total_amount)
+  const [askingPaid, setAskingPaid] = useState(false)
+  const waiting = waitingDays(claim)
   const uncovered = claim.paid_amount !== null ? Math.max(0, Number(claim.total_amount) - Number(claim.paid_amount)) : null
   return (
     <section className="card meta">
       <label>
         Estado
         <select aria-label="Estado" className={`status-select st-${claim.status}`} value={claim.status}
-          onChange={(e) => save({ status: e.target.value as Claim['status'] })}>
+          onChange={(e) => {
+            const status = e.target.value as Claim['status']
+            if (status === 'pagado' && claim.paid_amount === null) setAskingPaid(true)
+            else void save(statusPatch(claim, status))
+          }}>
           {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
         </select>
       </label>
+      {askingPaid && <PaidDialog claim={claim} save={save} onClose={() => setAskingPaid(false)} />}
+      {waiting !== null && <p className={`span-all waiting ${isLate(claim) ? 'late' : 'muted'}`}>{waitingText(waiting)}</p>}
       {claim.status !== 'borrador' && (
         <TextField label="Fecha de presentación" type="date" value={claim.submitted_at} onCommit={(v) => save({ submitted_at: v })} />
       )}
@@ -167,7 +177,7 @@ export function ClaimView({ claimId }: { claimId: string }) {
 
         <h2 className="section-title">Envío</h2>
         <PdfPanel claim={claim} pages={pages} items={items} patient={patient} doctor={doctor} insurer={insurer}
-          busyUploading={queue.pending > 0} onStatus={(s) => save({ status: s })} />
+          busyUploading={queue.pending > 0} onStatus={(s) => save(statusPatch(claim, s))} />
 
         <h2 className="section-title">Detalle del monto</h2>
         <ItemsEditor claim={claim} items={items ?? []} pages={pages} onChanged={refresh} />

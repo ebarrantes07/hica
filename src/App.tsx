@@ -32,7 +32,7 @@ function Shell() {
           <a href="#/metricas" className={section === 'metricas' ? 'on' : undefined} aria-current={section === 'metricas' ? 'page' : undefined}>Métricas</a>
           <a href="#/catalogos" className={section === 'catalogos' ? 'on' : undefined} aria-current={section === 'catalogos' ? 'page' : undefined}>Catálogos</a>
         </nav>
-        <button className="icon-btn account" onClick={logout} title={`Cerrar sesión (${session?.user.email})`} aria-label="Cerrar sesión">Salir</button>
+        <button className="icon-btn account" onClick={logout} title={`Cerrar sesión (${session?.user.email})`}>Salir</button>
       </header>
       {claim ? <ClaimView key={claim[1]} claimId={claim[1]} />
         : catalog ? <CatalogScreen tab={(catalog[1] as CatalogName) ?? 'patients'} />

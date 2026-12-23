@@ -10,6 +10,7 @@ import {
 } from '../lib/claimFilter'
 import { avatarColors, initials } from '../lib/avatar'
 import { formatDate, formatMoney, formatPercent, reimbursedRatio, todayIso } from '../lib/format'
+import { LATE_DAYS, isLate, missingPayment, waitingDays, waitingText } from '../lib/tracking'
 import { countLegacyClaims, importLegacyClaims } from '../lib/legacyImport'
 
 const FILTER_KEY = 'hica.filter'
@@ -19,7 +20,7 @@ function loadFilter(): ClaimFilter {
 }
 
 const STATUS_FILTERS: [StatusFilter, string][] = [
-  ['all', 'Todos'], ['pendientes', 'Pendientes'], ...STATUSES.map((s): [StatusFilter, string] => [s, STATUS_LABELS[s]]),
+  ['all', 'Todos'], ['pendientes', 'Pendientes'], ['demorados', `Más de ${LATE_DAYS} días`], ...STATUSES.map((s): [StatusFilter, string] => [s, STATUS_LABELS[s]]),
 ]
 
 const VIEW_KEY = 'hica.listView'
@@ -36,6 +37,7 @@ let lastScroll = 0
 function ClaimRow({ c, color, showStatus }: { c: ClaimOverview; color?: string; showStatus: boolean }) {
   const ratio = c.status === 'pagado' ? reimbursedRatio(c.paid_amount, c.total_amount) : null
   const [heading, detail] = claimLines(c)
+  const waiting = waitingDays(c)
   return (
     <li>
       <a href={`#/reclamo/${c.id}`} className="card claim-row">
@@ -53,6 +55,8 @@ function ClaimRow({ c, color, showStatus }: { c: ClaimOverview; color?: string; 
         <div className="claim-side">
           {showStatus && <span className={`badge st-${c.status}`}>{STATUS_LABELS[c.status]}</span>}
           <strong>{formatMoney(c.total_amount, c.currency)}</strong>
+          {waiting !== null && <span className={isLate(c) ? 'late' : 'muted'}>{waitingText(waiting)}</span>}
+          {missingPayment(c) && <span className="late">Falta el monto pagado</span>}
           {ratio !== null && <span className="muted">Reembolsado {formatPercent(ratio)}</span>}
         </div>
       </a>
@@ -120,7 +124,7 @@ export function ClaimList() {
   const colors = avatarColors(patients ?? [])
   const counts = statusCounts(claims ?? [], filter)
   // With a single status chosen there is nothing to group.
-  const oneStatus = filter.status !== 'all' && filter.status !== 'pendientes'
+  const oneStatus = !['all', 'pendientes', 'demorados'].includes(filter.status)
   const grouped = view.grouped && !oneStatus
   const toggleGroup = (s: ClaimStatus, open: boolean) => setView((v) => {
     if (open !== v.collapsed.includes(s)) return v
@@ -150,7 +154,7 @@ export function ClaimList() {
       <main className="content">
         <LegacyBanner />
         <div className="filters">
-          <input type="search" className="span-all" placeholder="Buscar paciente, doctor, especialidad, referencia…"
+          <input type="search" className="span-all" placeholder="Buscar paciente, doctor, referencia…"
             value={filter.text} onChange={(e) => set({ text: e.target.value })} aria-label="Buscar" />
           <select value={filter.year} onChange={(e) => set({ year: e.target.value })} aria-label="Año">
             <option value="all">Año: todos</option>
@@ -171,8 +175,7 @@ export function ClaimList() {
         )}
 
         {claims && claims.length > 0 && (
-          <div className="summary" aria-live="polite">
-            <div><span className="muted">Reclamos</span><strong>{t.count}</strong></div>
+          <div className="summary compact" aria-live="polite">
             <div><span className="muted">Reclamado</span><strong>{formatMoney(t.claimed)}</strong></div>
             <div><span className="muted">Pagado</span><strong>{formatMoney(t.paid)}</strong></div>
             <div><span className="muted">Pendiente</span><strong>{formatMoney(t.pending)}</strong></div>

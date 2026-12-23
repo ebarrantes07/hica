@@ -120,6 +120,11 @@ export function MetricsScreen() {
       <ul className="status-counts" aria-label="Reclamos por estado">
         {STATUSES.map((s) => <li key={s}><span className={`badge st-${s}`}>{STATUS_LABELS[s]}</span> {m.byStatus[s]}</li>)}
       </ul>
+      {m.withoutPayment > 0 && (
+        <p className="muted">
+          {m.withoutPayment === 1 ? 'A 1 reclamo pagado le' : `A ${m.withoutPayment} reclamos pagados les`} falta el monto; mientras tanto cuentan como ₡0.
+        </p>
+      )}
       {m.otherCurrency > 0 && (
         <p className="muted">{m.otherCurrency === 1 ? '1 reclamo en dólares no se suma' : `${m.otherCurrency} reclamos en dólares no se suman`} en los montos.</p>
       )}

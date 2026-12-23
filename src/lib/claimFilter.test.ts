@@ -30,6 +30,10 @@ describe('filterClaims', () => {
     expect(ids(filterClaims(claims, { ...EMPTY_FILTER, status: 'pendientes' }))).toEqual(['1'])
     expect(ids(filterClaims(claims, { ...EMPTY_FILTER, patientId: 'p2' }))).toEqual(['2'])
   })
+  it('filters claims waiting for more than 30 days', () => {
+    const old = { ...base, id: '5', submitted_at: '2020-01-01' }
+    expect(ids(filterClaims([...claims, old, { ...old, id: '6', status: 'pagado' }], { ...EMPTY_FILTER, status: 'demorados' }))).toEqual(['5'])
+  })
   it('searches text without accents and across fields', () => {
     expect(ids(filterClaims(claims, { ...EMPTY_FILTER, text: 'cardiologia ana' }))).toEqual(['1', '3', '4'])
     expect(ids(filterClaims(claims, { ...EMPTY_FILTER, text: 'ins-778 pediatria' }))).toEqual(['2'])
@@ -40,7 +44,7 @@ describe('filterClaims', () => {
 describe('status buttons and groups', () => {
   it('counts each status with the other filters applied, ignoring the chosen status', () => {
     expect(statusCounts(claims, { ...EMPTY_FILTER, year: '2026', status: 'pagado' })).toEqual({
-      all: 3, pendientes: 1, borrador: 1, presentado: 1, en_tramite: 0, pagado: 0, rechazado: 1,
+      all: 3, pendientes: 1, demorados: 0, borrador: 1, presentado: 1, en_tramite: 0, pagado: 0, rechazado: 1,
     })
   })
   it('groups in workflow order, without empty groups, adding up CRC only', () => {
