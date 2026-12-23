@@ -12,7 +12,7 @@ Aplicación web (PWA, funciona en móvil y PC) para armar los reclamos a la aseg
   (consulta, medicamentos, exámenes) con total automático, **estado** (borrador, presentado, en trámite,
   pagado, rechazado), n.º de referencia de la aseguradora, **monto pagado** y % reembolsado.
   Historial de estados y de envíos.
-- **Documentos** desde la cámara (varias hojas seguidas, se suben en segundo plano) o desde archivos
+- **Documentos** desde la cámara (varias hojas seguidas, con su tipo y una vista de la última; se suben en segundo plano) o desde archivos
   (JPG, PNG, WebP, PDF). Editor tipo CamScanner: detección de bordes, recorte con perspectiva, rotación, filtros.
 - **Visor** dentro de la app para las fotos, los PDF adjuntos, el último PDF generado (queda guardado con el
   reclamo) y las copias de lo enviado (en el historial).

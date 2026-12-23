@@ -93,9 +93,15 @@ h1 { font-size: 1.15rem; margin: 0; }
 .overlay { position: fixed; inset: 0; z-index: 20; background: #000; color: #fff; display: flex; flex-direction: column; }
 .camera-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .camera-flash { position: absolute; inset: 0; background: #fff; opacity: .7; }
-.camera-guide { position: absolute; inset: 12% 10% 22%; border: 2px dashed rgba(255,255,255,.4); border-radius: 8px; pointer-events: none; }
+.camera-guide { position: absolute; inset: 12% 10% 32%; border: 2px dashed rgba(255,255,255,.4); border-radius: 8px; pointer-events: none; }
 .camera-top { position: relative; padding: 16px; padding-top: max(16px, env(safe-area-inset-top)); text-align: center; text-shadow: 0 1px 3px #000; display: flex; flex-direction: column; gap: 8px; align-items: center; }
-.camera-bar { margin-top: auto; position: relative; display: flex; align-items: center; justify-content: space-around; padding: 20px 16px; padding-bottom: max(20px, env(safe-area-inset-bottom)); background: rgba(0,0,0,.5); }
+.camera-bottom { margin-top: auto; position: relative; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); background: rgba(0,0,0,.6); }
+.camera-bar { display: flex; align-items: center; justify-content: space-around; }
+.camera-bottom .chips { scrollbar-width: none; }
+.last-shot { display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: #fff; text-align: left; font-size: .875rem; }
+button.last-shot { cursor: pointer; }
+.last-shot-img { flex: none; width: 48px; height: 64px; border-radius: 6px; border: 1px solid rgba(255,255,255,.5); display: grid; place-items: center; overflow: hidden; }
+.last-shot-img img { width: 100%; height: 100%; object-fit: contain; background: #222; }
 .shutter { width: 72px; height: 72px; border-radius: 50%; border: 5px solid #fff; background: rgba(255,255,255,.25); cursor: pointer; display: grid; place-items: center; }
 .shutter:disabled { opacity: .5; }
 

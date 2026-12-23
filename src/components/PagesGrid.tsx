@@ -78,7 +78,7 @@ export function PagesGrid({ pages, pending, onEdit, onChanged }: {
       {viewing?.kind === 'pdf' && <PdfViewer path={viewing.original_path} name={viewing.name} onClose={closeViewer} />}
       {viewing?.kind === 'image' && (
         <ImageViewer page={viewing} title={`Página ${pages.findIndex((p) => p.id === viewing.id) + 1}`} onClose={closeViewer}
-          onEdit={() => { closeViewer(); onEdit(viewing) }} />
+          action={<button className="btn ghost" onClick={() => { closeViewer(); onEdit(viewing) }}>Ajustar</button>} />
       )}
     </>
   )
