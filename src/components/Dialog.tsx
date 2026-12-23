@@ -1,6 +1,8 @@
 import { useEffect, type ReactNode } from 'react'
+import { useBackClose } from '../lib/backClose'
 
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useBackClose(onClose)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)

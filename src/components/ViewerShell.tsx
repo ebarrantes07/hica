@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useObjectUrl } from '../hooks'
+import { useBackClose } from '../lib/backClose'
 
 const ZOOMS = [1, 1.5, 2, 3]
 
@@ -15,6 +16,7 @@ export function ViewerShell({ name, blob, fileName, error, ready, action, onClos
   /** Draws the content at the given width in CSS pixels. */
   children: (width: number) => ReactNode
 }) {
+  useBackClose(onClose)
   const url = useObjectUrl(blob)
   const scroller = useRef<HTMLDivElement>(null)
   const closeBtn = useRef<HTMLButtonElement>(null)

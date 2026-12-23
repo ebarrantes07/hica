@@ -1,3 +1,4 @@
+import { useBackClose } from '../lib/backClose'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getBlob } from '../data/api'
 import type { ClaimPage, PageEdit } from '../data/types'
@@ -77,6 +78,7 @@ export function PageEditor({ page, onClose, onSaved }: { page: ClaimPage; onClos
   const [original, setOriginal] = useState<Blob>()
   const imageUrl = useObjectUrl(original)
   const [edit, setEdit] = useState<PageEdit>(() => page.edit ?? DEFAULT_EDIT)
+  useBackClose(onClose)
   const [step, setStep] = useState<'crop' | 'adjust'>('crop')
   const [source, setSource] = useState<HTMLCanvasElement>()
   const [saving, setSaving] = useState(false)

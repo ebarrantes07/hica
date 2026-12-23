@@ -209,6 +209,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 
 /* Forms & dialog */
 .form { display: flex; flex-direction: column; gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.not-saved { font-size: .8rem; }
+.not-saved .link-btn { padding: 4px; font-size: inherit; }
 .form label, .meta label, .item-row label { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; color: var(--muted); min-width: 0; }
 .form label input, .meta label input, .meta label select, .meta label textarea, .item-row label input, .item-row label select { color: var(--text); width: 100%; }
 .row.end { justify-content: flex-end; }
@@ -319,3 +322,8 @@ a.btn.primary { color: var(--primary-text); }
 .history .link-btn { padding: 4px 0; }
 .viewer-image { display: block; margin: 0 auto; max-width: none; height: auto; background: #fff; }
 .viewer-download { display: inline-grid; place-items: center; color: inherit; }
+
+/* Aviso de guardado */
+.save-status { position: fixed; left: 16px; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 6; display: flex; justify-content: center; pointer-events: none; }
+.save-status > span { background: var(--text); color: var(--bg); border-radius: 999px; padding: 6px 14px; font-size: .875rem; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+.save-status > .failed { display: flex; align-items: center; gap: 8px; max-width: 480px; border-radius: 12px; background: #b42318; color: #fff; pointer-events: auto; }
