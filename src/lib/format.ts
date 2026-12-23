@@ -78,6 +78,10 @@ export function todayIso(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+/** Whole days between two YYYY-MM-DD dates, independent of the device's time zone. */
+export const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / 86_400_000)
+
 /** Paid ÷ claimed, 0..1, or null when it can't be computed. */
 export function reimbursedRatio(paid: number | null | undefined, total: number | null | undefined): number | null {
   if (paid === null || paid === undefined || !total) return null

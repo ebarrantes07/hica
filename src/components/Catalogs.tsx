@@ -147,13 +147,17 @@ export function CatalogScreen({ tab }: { tab: CatalogName }) {
   const shown = (rows ?? []).filter((r) => (showArchived || !r.archived) && fold(r.name + ' ' + describe(tab, r)).includes(fold(text)))
 
   const toggleArchive = async (r: AnyRow) => {
-    await saveCatalog(tab, { id: r.id, archived: !r.archived } as never)
-    await qc.invalidateQueries({ queryKey: keys.catalog(tab) })
+    try {
+      await saveCatalog(tab, { id: r.id, archived: !r.archived } as never)
+      setEditing(undefined)
+      await qc.invalidateQueries({ queryKey: keys.catalog(tab) })
+    } catch (e) { alert(e instanceof Error ? e.message : String(e)) }
   }
   const remove = async (r: AnyRow) => {
     if (!confirm(`¿Eliminar "${r.name}"? Los reclamos que lo usan quedarán sin ${def.singular}. Si solo quieres ocultarlo, usa Archivar.`)) return
     try {
       await deleteCatalog(tab, r.id)
+      setEditing(undefined)
       await qc.invalidateQueries({ queryKey: keys.catalog(tab) })
       await qc.invalidateQueries({ queryKey: keys.claims })
     } catch (e) { alert(e instanceof Error ? e.message : String(e)) }
@@ -178,11 +182,9 @@ export function CatalogScreen({ tab }: { tab: CatalogName }) {
           <li key={r.id} className={`card list-row${r.archived ? ' archived' : ''}`}>
             <button className="list-main" onClick={() => setEditing(r)}>
               <strong>{r.name}{r.archived && <span className="badge">Archivado</span>}</strong>
-              <span className="muted">{describe(tab, r) || ' '}</span>
+              {describe(tab, r) && <span className="muted">{describe(tab, r)}</span>}
             </button>
-            <button className="icon-btn" onClick={() => toggleArchive(r)} aria-label={r.archived ? 'Restaurar' : 'Archivar'}
-              title={r.archived ? 'Restaurar' : 'Archivar'}>{r.archived ? '↺' : '🗄'}</button>
-            <button className="icon-btn danger" onClick={() => remove(r)} aria-label={`Eliminar ${r.name}`} title="Eliminar">✕</button>
+            <span className="muted chevron" aria-hidden>›</span>
           </li>
         ))}
       </ul>
@@ -193,6 +195,15 @@ export function CatalogScreen({ tab }: { tab: CatalogName }) {
         <Dialog title={editing === 'new' ? `Nuevo ${def.singular}` : `Editar ${def.singular}`} onClose={() => setEditing(undefined)}>
           <CatalogForm table={tab} initial={editing === 'new' ? undefined : editing as never}
             onSaved={() => setEditing(undefined)} onCancel={() => setEditing(undefined)} />
+          {editing !== 'new' && (
+            <div className="catalog-more">
+              <div>
+                <button className="link-btn" onClick={() => toggleArchive(editing)}>{editing.archived ? 'Restaurar' : 'Archivar'}</button>
+                <p className="muted small">{editing.archived ? 'Vuelve a salir en las listas para elegir.' : 'Deja de salir en las listas; los reclamos lo conservan.'}</p>
+              </div>
+              <button className="link-btn danger" onClick={() => remove(editing)}>Eliminar</button>
+            </div>
+          )}
         </Dialog>
       )}
     </>

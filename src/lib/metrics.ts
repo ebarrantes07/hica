@@ -1,5 +1,7 @@
 import { ITEM_KIND_LABELS, type ClaimItem, type ClaimOverview, type ClaimStatus } from '../data/types'
 import { claimYear, totals } from './claimFilter'
+import { daysBetween } from './format'
+import { missingPayment } from './tracking'
 
 /** The only columns of claim_items the metrics need. */
 export type MetricItem = Pick<ClaimItem, 'claim_id' | 'kind' | 'amount'>
@@ -25,6 +27,8 @@ export interface YearMetrics {
   months: MonthTotals[]
   /** Submitted claims in another currency, left out of the sums. */
   otherCurrency: number
+  /** Marked as paid without an amount: they count as nothing reimbursed. */
+  withoutPayment: number
 }
 
 const ratioOf = (paid: number, claimed: number) => (claimed > 0 ? paid / claimed : null)
@@ -33,10 +37,6 @@ const ratioOf = (paid: number, claimed: number) => (claimed > 0 ? paid / claimed
 const summable = (c: ClaimOverview) => c.currency === 'CRC' && c.status !== 'borrador'
 
 export const claimsOfYear = (claims: ClaimOverview[], year: string) => claims.filter((c) => claimYear(c) === year)
-
-/** Whole days between two YYYY-MM-DD dates, independent of the device's time zone. */
-const daysBetween = (from: string, to: string) =>
-  Math.round((Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / 86_400_000)
 
 /** Metrics for the claims given (already narrowed to one year). */
 export function yearMetrics(claims: ClaimOverview[]): YearMetrics {
@@ -68,6 +68,7 @@ export function yearMetrics(claims: ClaimOverview[]): YearMetrics {
   }
 
   return {
+    withoutPayment: claims.filter((c) => c.currency === 'CRC' && missingPayment(c)).length,
     claimed, paid, pending, rejected, byStatus, months, otherCurrency,
     ratio: ratioOf(paid, claimed),
     resolvedRatio: ratioOf(resolvedPaid, resolvedClaimed),

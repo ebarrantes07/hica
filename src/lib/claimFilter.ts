@@ -1,7 +1,8 @@
 import { STATUSES, type ClaimOverview, type ClaimStatus } from '../data/types'
 import { fold } from './format'
+import { isLate } from './tracking'
 
-export type StatusFilter = ClaimStatus | 'all' | 'pendientes'
+export type StatusFilter = ClaimStatus | 'all' | 'pendientes' | 'demorados'
 
 export interface ClaimFilter {
   text: string
@@ -31,13 +32,16 @@ export function claimLines(c: Pick<ClaimOverview, 'title' | 'patient_name' | 'do
 }
 
 const matchesStatus = (c: ClaimOverview, s: StatusFilter) =>
-  s === 'all' || (s === 'pendientes' ? c.status === 'presentado' || c.status === 'en_tramite' : c.status === s)
+  s === 'all' ? true
+    : s === 'pendientes' ? c.status === 'presentado' || c.status === 'en_tramite'
+      : s === 'demorados' ? isLate(c)
+        : c.status === s
 
 /** How many claims each status button would show with the other filters applied. */
 export function statusCounts(claims: ClaimOverview[], f: ClaimFilter): Record<StatusFilter, number> {
   const rest = filterClaims(claims, { ...f, status: 'all' })
   const count = (s: StatusFilter) => rest.filter((c) => matchesStatus(c, s)).length
-  return Object.fromEntries((['all', 'pendientes', ...STATUSES] as StatusFilter[]).map((s) => [s, count(s)])) as Record<StatusFilter, number>
+  return Object.fromEntries((['all', 'pendientes', 'demorados', ...STATUSES] as StatusFilter[]).map((s) => [s, count(s)])) as Record<StatusFilter, number>
 }
 
 export interface StatusGroup { status: ClaimStatus; claims: ClaimOverview[]; amount: number }
