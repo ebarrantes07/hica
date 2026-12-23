@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountToInput, fold, formatDate, formatMoney, formatPercent, parseAmount, reimbursedRatio, slug } from './format'
+import { amountToInput, fold, formatDate, formatMoney, formatPercent, groupAmount, parseAmount, reimbursedRatio, slug } from './format'
 
 describe('parseAmount', () => {
   it.each([
@@ -44,4 +44,13 @@ describe('format', () => {
     expect(fold('Cardiología ÑANDÚ')).toBe('cardiologia nandu')
     expect(slug('José Pérez / Cardiología')).toBe('Jose_Perez_Cardiologia')
   })
+})
+
+it('groups typed amounts, and what it shows can be read back', () => {
+  expect(groupAmount('125000,50')).toBe('125\u00a0000,50')
+  expect(groupAmount('1234567')).toBe('1\u00a0234\u00a0567')
+  expect(groupAmount('950')).toBe('950')
+  expect(groupAmount('')).toBe('')
+  expect(groupAmount('abc')).toBe('abc')
+  expect(parseAmount(groupAmount('125000,50'))).toBe(125000.5)
 })

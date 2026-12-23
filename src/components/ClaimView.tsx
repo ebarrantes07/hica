@@ -11,7 +11,7 @@ import { navigate } from '../hooks'
 import { formatMoney, formatPercent, reimbursedRatio } from '../lib/format'
 import { addImagePage, addPdfPage, isPdfFile } from '../lib/pages'
 import { CameraCapture } from './CameraCapture'
-import { CatalogSelect } from './Catalogs'
+import { ClaimData } from './ClaimData'
 import { AmountInput, TextField } from './fields'
 import { ClaimHistory } from './ClaimHistory'
 import { ItemsEditor } from './ItemsEditor'
@@ -78,14 +78,13 @@ export function ClaimView({ claimId }: { claimId: string }) {
   const save = useSaveClaim(claimId)
   const queue = useUploadQueue(claimId)
   const pagesChanged = () => {
-    qc.invalidateQueries({ queryKey: keys.pages(claimId) })
     qc.invalidateQueries({ queryKey: keys.claims })
+    return qc.invalidateQueries({ queryKey: keys.pages(claimId) })
   }
   const camera = useCameraSession(claimId, queue, pagesChanged)
   const fileInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
   const [editing, setEditing] = useState<string>()
-  const [title, setTitle] = useState<string>()
 
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [])
 
@@ -113,7 +112,6 @@ export function ClaimView({ claimId }: { claimId: string }) {
   const patient = patients?.find((p) => p.id === claim.patient_id)
   const doctor = doctors?.find((d) => d.id === claim.doctor_id)
   const insurer = insurers?.find((i) => i.id === claim.insurer_id)
-  const itemsTotal = items?.reduce((s, i) => s + Number(i.amount), 0) ?? Number(claim.total_amount)
 
   const onFiles = (files: FileList | null) => {
     if (!files?.length) return
@@ -145,43 +143,20 @@ export function ClaimView({ claimId }: { claimId: string }) {
     <>
       <div className="subbar">
         <button className="icon-btn" onClick={() => navigate('/')} aria-label="Volver a la lista">←</button>
-        <input
-          className="title-input"
-          value={title ?? claim.title}
-          placeholder={[patient?.name, doctor?.name].filter(Boolean).join(' — ') || 'Nombre del reclamo (opcional)'}
-          aria-label="Nombre del reclamo"
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={async () => {
-            // Keep what was typed when it could not be saved.
-            if (title === undefined || title.trim() === claim.title || await save({ title: title.trim() })) setTitle(undefined)
-          }}
-        />
+        <h1 className="claim-title">{claim.title || 'Reclamo'}</h1>
         <button className="icon-btn danger" onClick={remove} aria-label="Eliminar reclamo" title="Eliminar reclamo">🗑</button>
       </div>
 
       <main className="content">
-        <h2 className="section-title">Datos de la atención</h2>
-        <section className="card meta">
-          <CatalogSelect table="patients" label="Paciente" value={claim.patient_id} onChange={(v) => save({ patient_id: v })} />
-          <CatalogSelect table="doctors" label="Doctor" value={claim.doctor_id} onChange={(v) => save({ doctor_id: v })} />
-          <TextField label="Fecha de atención" type="date" value={claim.service_date} onCommit={(v) => save({ service_date: v })} />
-          <CatalogSelect table="insurers" label="Aseguradora" value={claim.insurer_id} onChange={(v) => save({ insurer_id: v })} />
-          <TextField label="Notas" multiline value={claim.notes} onCommit={(v) => save({ notes: v })} />
-        </section>
-
-        <h2 className="section-title">
-          Detalle del monto <span className="muted">· Total {formatMoney(itemsTotal, claim.currency)}</span>
-        </h2>
-        <ItemsEditor claim={claim} items={items ?? []} pages={pages} onChanged={refresh} />
-
-        <h2 className="section-title">Estado del reclamo</h2>
-        <StatusPanel claim={claim} save={save} />
+        <ClaimData claim={claim} patients={patients ?? []} patient={patient} doctor={doctor} insurer={insurer} save={save} />
 
         <PagesGrid
           pages={pages}
           pending={queue.pending}
           onEdit={(p: ClaimPage) => setEditing(p.id)}
           onChanged={pagesChanged}
+          onCamera={openCamera}
+          onFiles={() => fileInput.current?.click()}
         />
         {queue.errors.length > 0 && (
           <div className="alert" role="alert">
@@ -190,8 +165,15 @@ export function ClaimView({ claimId }: { claimId: string }) {
           </div>
         )}
 
+        <h2 className="section-title">Envío</h2>
         <PdfPanel claim={claim} pages={pages} items={items} patient={patient} doctor={doctor} insurer={insurer}
           busyUploading={queue.pending > 0} onStatus={(s) => save({ status: s })} />
+
+        <h2 className="section-title">Detalle del monto</h2>
+        <ItemsEditor claim={claim} items={items ?? []} pages={pages} onChanged={refresh} />
+
+        <h2 className="section-title">Estado y pago</h2>
+        <StatusPanel claim={claim} save={save} />
 
         <ClaimHistory claimId={claimId} />
       </main>

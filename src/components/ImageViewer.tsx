@@ -7,8 +7,8 @@ import { pdfSourcePath } from '../lib/pages'
 import { ViewerShell } from './ViewerShell'
 
 /** Shows a photo as it goes into the PDF (already cropped and adjusted). */
-export function ImageViewer({ page, title, action, onClose }: {
-  page: ClaimPage; title: string; action: ReactNode; onClose: () => void
+export function ImageViewer({ page, title, action, footer, onClose }: {
+  page: ClaimPage; title: string; action?: ReactNode; footer?: ReactNode; onClose: () => void
 }) {
   const path = pdfSourcePath(page)
   const { data: blob, error } = useBlob(path)
@@ -17,7 +17,7 @@ export function ImageViewer({ page, title, action, onClose }: {
   return (
     <ViewerShell name={title} blob={blob} fileName={`${slug(page.name.replace(/\.\w+$/, '')) || 'documento'}${ext}`}
       error={error?.message} ready={!!url} onClose={onClose}
-      action={action}>
+      action={action} footer={footer}>
       {(width) => <img className="viewer-image" src={url} alt={title} style={{ width }} />}
     </ViewerShell>
   )
