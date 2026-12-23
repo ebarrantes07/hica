@@ -1,14 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import * as api from '../data/api'
-import { keys } from '../data/queries'
-import { useCatalog } from '../data/queries'
+import { keys, useCatalog, useExports, usePages, useSavedPdf } from '../data/queries'
 import type { Claim, ClaimItem, ClaimPage, ClaimStatus, Doctor, ExportChannel, Insurer, Patient } from '../data/types'
 import { useObjectUrl } from '../hooks'
 import { claimEmail } from '../lib/claimEmail'
-import { formatMoney } from '../lib/format'
+import { formatDate, formatMoney } from '../lib/format'
 import { pdfSourcePath } from '../lib/pages'
 import { buildClaimPdf, pdfFileName } from '../lib/pdf'
+import { pdfSignature, savePdf, signatureHash } from '../lib/savedPdf'
+import { PdfBlobViewer, PdfViewer } from './PdfViewer'
 import { SendEmailDialog } from './SendEmailDialog'
 
 /** Default order for the PDF: claim form first, then prescriptions, invoices, results, other. */
@@ -60,14 +61,25 @@ export function PdfPanel({ claim, pages, items, patient, doctor, insurer, busyUp
   const [sorted, setSorted] = useState(true)
   const url = useObjectUrl(pdf?.blob)
 
-  // The PDF is stale as soon as the pages change.
-  const signature = pages.map((p) => `${p.id}:${p.processed_path ?? p.original_path}`).join('|') + sorted
+  const byType = [...pages].sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || a.position - b.position)
+  const ordered = sorted ? byType : pages
+
+  // The PDF is stale as soon as the pages, or their order, change.
+  const signature = pdfSignature(ordered)
   const [builtFor, setBuiltFor] = useState<string>()
   const current = pdf && builtFor === signature ? pdf : undefined
 
-  const ordered = sorted
-    ? [...pages].sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || a.position - b.position)
-    : pages
+  // What was generated before, kept with the claim; older claims may only have the copy that was sent.
+  const pagesReady = usePages(claim.id).isSuccess
+  const { data: saved } = useSavedPdf(claim.id)
+  const { data: exports } = useExports(claim.id)
+  const sent = saved === null ? exports?.find((e) => e.file_path) : undefined
+  const savedSignature = pdfSignature(saved?.order === 'manual' ? pages : byType)
+  const upToDate = !!saved && saved.hash === signatureHash(savedSignature)
+  const previous = saved ?? (sent && { path: sent.file_path!, name: sent.file_name ?? 'PDF' })
+  const [viewing, setViewing] = useState<'current' | 'previous'>()
+  const closeViewer = () => setViewing(undefined)
+  const totalPages = pages.reduce((n, p) => n + (p.kind === 'pdf' ? p.pdf_page_count ?? 0 : 1), 0)
 
   const generate = async () => {
     setBusy('Armando el PDF…'); setError(undefined)
@@ -76,9 +88,30 @@ export function PdfPanel({ claim, pages, items, patient, doctor, insurer, busyUp
       const title = claim.title || [patientName, doctorName].filter(Boolean).join(' — ') || 'Reclamo'
       const bytes = await buildClaimPdf(parts, title)
       const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' })
-      const pageCount = pages.reduce((n, p) => n + (p.kind === 'pdf' ? p.pdf_page_count ?? 0 : 1), 0)
-      setPdf({ blob, pageCount, name: pdfFileName({ date: claim.service_date, patient: patientName, doctor: doctorName, title: claim.title }) })
+      const name = pdfFileName({ date: claim.service_date, patient: patientName, doctor: doctorName, title: claim.title })
+      setPdf({ blob, pageCount: totalPages, name })
       setBuiltFor(signature)
+      // In the background: the PDF can already be viewed and sent.
+      savePdf(claim.id, blob, name, signature, sorted ? 'type' : 'manual').then(
+        (s) => qc.setQueryData(keys.savedPdf(claim.id), s),
+        (e) => setError(`El PDF está listo, pero no se pudo guardar para verlo después. ${e instanceof Error ? e.message : String(e)}`),
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
+  /** Brings back the saved PDF, still up to date, to send or share it without generating it again. */
+  const reuse = async () => {
+    if (!saved) return
+    setBusy('Abriendo el PDF…'); setError(undefined)
+    try {
+      const blob = await api.getBlob(saved.path)
+      setPdf({ blob, pageCount: totalPages, name: saved.name })
+      setSorted(saved.order === 'type')
+      setBuiltFor(savedSignature)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -134,7 +167,7 @@ export function PdfPanel({ claim, pages, items, patient, doctor, insurer, busyUp
           </p>
         </div>
         <button className="btn primary" onClick={generate} disabled={!!busy || pages.length === 0 || busyUploading}>
-          {busy ?? (current ? 'Volver a generar' : 'Generar PDF')}
+          {busy ?? (current || previous ? 'Volver a generar' : 'Generar PDF')}
         </button>
       </div>
       <label className="check">
@@ -142,7 +175,19 @@ export function PdfPanel({ claim, pages, items, patient, doctor, insurer, busyUp
         Ordenar por tipo (formulario, recetas, facturas, resultados)
       </label>
       {busyUploading && <p className="muted">Espera a que terminen de subir las páginas.</p>}
-      {pdf && !current && <p className="muted">Cambiaron los documentos; vuelve a generar el PDF.</p>}
+      {previous && !current && (
+        <div className="result">
+          <span className="muted">
+            {saved ? `Generado el ${formatDate(new Date(saved.createdAt).toISOString())}` : `Copia guardada del ${formatDate(sent!.created_at)}`} · {previous.name}
+          </span>
+          <div className="row">
+            <button className="btn" onClick={() => setViewing('previous')}>Ver PDF</button>
+            {upToDate && <button className="btn" onClick={reuse} disabled={!!busy || busyUploading}>Enviar o compartir</button>}
+          </div>
+          {saved && pagesReady && !upToDate && <span className="muted">Los documentos o su orden cambiaron después de generarlo. Vuelve a generarlo para incluir los cambios.</span>}
+        </div>
+      )}
+      {pdf && !current && !previous && <p className="muted">Cambiaron los documentos; vuelve a generar el PDF.</p>}
       {error && <p className="alert" role="alert">{error}</p>}
       {current && url && (
         <div className="result">
@@ -160,15 +205,17 @@ export function PdfPanel({ claim, pages, items, patient, doctor, insurer, busyUp
               aria-label="Descargar" title="Descargar">
               <Icon d={ICONS.download} /><span>Descargar</span>
             </a>
-            <a className="icon-btn labeled" href={url} target="_blank" rel="noreferrer" aria-label="Ver" title="Ver">
+            <button className="icon-btn labeled" onClick={() => setViewing('current')} aria-label="Ver" title="Ver">
               <Icon d={ICONS.view} /><span>Ver</span>
-            </a>
+            </button>
           </div>
           {claim.status === 'borrador' && (
             <button className="link-btn" onClick={() => onStatus('presentado')}>Ya lo envié: marcar como presentado</button>
           )}
         </div>
       )}
+      {viewing === 'current' && current && <PdfBlobViewer blob={current.blob} name={current.name} onClose={closeViewer} />}
+      {viewing === 'previous' && previous && <PdfViewer path={previous.path} name={previous.name} onClose={closeViewer} />}
       {emailing && file && (
         <SendEmailDialog
           file={file}

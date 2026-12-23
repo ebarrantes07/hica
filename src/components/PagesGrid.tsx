@@ -3,6 +3,7 @@ import { updatePage } from '../data/api'
 import { useStorageUrl } from '../data/queries'
 import { CATEGORY_LABELS, type ClaimPage, type PageCategory } from '../data/types'
 import { movePage, removePage } from '../lib/pages'
+import { ImageViewer } from './ImageViewer'
 import { PdfViewer } from './PdfViewer'
 
 function PageCard({ page, index, pages, onEdit, onView, onChanged, onError }: {
@@ -13,8 +14,8 @@ function PageCard({ page, index, pages, onEdit, onView, onChanged, onError }: {
   const total = pages.length
   return (
     <li className="card page-card">
-      <button className="page-thumb" onClick={page.kind === 'image' ? onEdit : onView}
-        aria-label={page.kind === 'image' ? `Editar página ${index + 1}` : `Abrir ${page.name}`}>
+      <button className="page-thumb" onClick={onView}
+        aria-label={page.kind === 'image' ? `Ver página ${index + 1}` : `Abrir ${page.name}`}>
         {page.kind === 'image' && (thumb ? <img src={thumb} alt="" /> : <div className="spinner dark" />)}
         {page.kind === 'pdf' && (
           <div className="pdf-badge">
@@ -74,7 +75,11 @@ export function PagesGrid({ pages, pending, onEdit, onChanged }: {
         ))}
       </ol>
       {error && <p className="alert" role="alert" onClick={() => setError(undefined)}>{error}</p>}
-      {viewing && <PdfViewer path={viewing.original_path} name={viewing.name} onClose={closeViewer} />}
+      {viewing?.kind === 'pdf' && <PdfViewer path={viewing.original_path} name={viewing.name} onClose={closeViewer} />}
+      {viewing?.kind === 'image' && (
+        <ImageViewer page={viewing} title={`Página ${pages.findIndex((p) => p.id === viewing.id) + 1}`} onClose={closeViewer}
+          onEdit={() => { closeViewer(); onEdit(viewing) }} />
+      )}
     </>
   )
 }

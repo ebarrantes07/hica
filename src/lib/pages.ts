@@ -128,6 +128,6 @@ export async function movePage(pages: ClaimPage[], pageId: string, delta: -1 | 1
 }
 
 /** File that goes into the PDF for a page. */
-export function pdfSourcePath(page: ClaimPage): string {
+export function pdfSourcePath(page: Pick<ClaimPage, 'kind' | 'processed_path' | 'original_path'>): string {
   return page.kind === 'image' ? page.processed_path ?? page.original_path : page.original_path
 }
