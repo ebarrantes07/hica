@@ -9,32 +9,36 @@ const require = createRequire(import.meta.url)
 const pkgDir = (name: string) => dirname(require.resolve(`${name}/package.json`))
 
 /**
- * Serves the OCR engine (tesseract.js worker, WebAssembly core and Spanish model) from our own
- * site under /ocr/ instead of a public CDN, so reading invoice photos only talks to HICA.
- * They load on demand the first time someone reads a photo; they are not part of the app download.
+ * Serves from our own site, instead of a public CDN, the big files some libraries load on demand:
+ *  - /ocr/: tesseract.js worker, WebAssembly core and Spanish model, to read invoice photos.
+ *  - /pdfjs/: pdf.js decoders for JPEG 2000 and JBIG2, the image formats of many scanned PDFs.
+ * They are not part of the app download.
  */
-function ocrAssets(): Plugin {
+function localAssets(): Plugin {
   const files: Record<string, string> = {
-    'worker.min.js': join(pkgDir('tesseract.js'), 'dist/worker.min.js'),
-    'spa.traineddata.gz': join(pkgDir('@tesseract.js-data/spa'), '4.0.0_best_int/spa.traineddata.gz'),
+    'ocr/worker.min.js': join(pkgDir('tesseract.js'), 'dist/worker.min.js'),
+    'ocr/spa.traineddata.gz': join(pkgDir('@tesseract.js-data/spa'), '4.0.0_best_int/spa.traineddata.gz'),
   }
   for (const v of ['', '-simd', '-relaxedsimd']) {
     const f = `tesseract-core${v}-lstm.wasm.js`
-    files[f] = join(pkgDir('tesseract.js-core'), f)
+    files[`ocr/${f}`] = join(pkgDir('tesseract.js-core'), f)
+  }
+  for (const f of ['openjpeg.wasm', 'openjpeg_nowasm_fallback.js', 'jbig2.wasm', 'jbig2_nowasm_fallback.js', 'qcms_bg.wasm']) {
+    files[`pdfjs/${f}`] = join(pkgDir('pdfjs-dist'), 'wasm', f)
   }
   return {
-    name: 'hica-ocr-assets',
+    name: 'hica-local-assets',
     configureServer(server) {
-      server.middlewares.use('/ocr/', (req, res, next) => {
+      server.middlewares.use((req, res, next) => {
         const file = files[(req.url ?? '').replace(/^\//, '').split('?')[0]]
         if (!file) return next()
-        res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : 'application/octet-stream')
+        res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : file.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream')
         createReadStream(file).pipe(res)
       })
     },
     generateBundle() {
       for (const [name, file] of Object.entries(files)) {
-        this.emitFile({ type: 'asset', fileName: `ocr/${name}`, source: readFileSync(file) })
+        this.emitFile({ type: 'asset', fileName: name, source: readFileSync(file) })
       }
     },
   }
@@ -44,11 +48,11 @@ function ocrAssets(): Plugin {
 export default defineConfig({
   plugins: [
     react(),
-    ocrAssets(),
+    localAssets(),
     VitePWA({
       registerType: 'autoUpdate',
-      // The OCR engine is big and only needed when reading photos: keep it out of the install.
-      workbox: { globIgnores: ['ocr/**'] },
+      // Big and only needed now and then: keep them out of the install.
+      workbox: { globIgnores: ['ocr/**', 'pdfjs/**'] },
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'HICA – Reclamos de seguro médico',

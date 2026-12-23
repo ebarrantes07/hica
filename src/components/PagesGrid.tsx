@@ -1,25 +1,27 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { updatePage } from '../data/api'
 import { useStorageUrl } from '../data/queries'
 import { CATEGORY_LABELS, type ClaimPage, type PageCategory } from '../data/types'
 import { movePage, removePage } from '../lib/pages'
+import { PdfViewer } from './PdfViewer'
 
-function PageCard({ page, index, pages, onEdit, onChanged, onError }: {
-  page: ClaimPage; index: number; pages: ClaimPage[]; onEdit: () => void; onChanged: () => void; onError: (e: unknown) => void
+function PageCard({ page, index, pages, onEdit, onView, onChanged, onError }: {
+  page: ClaimPage; index: number; pages: ClaimPage[]; onEdit: () => void; onView: () => void; onChanged: () => void; onError: (e: unknown) => void
 }) {
   const thumb = useStorageUrl(page.thumb_path)
   const act = (fn: () => Promise<unknown>) => fn().then(onChanged, (e) => { onError(e); onChanged() })
   const total = pages.length
   return (
     <li className="card page-card">
-      <button className="page-thumb" onClick={page.kind === 'image' ? onEdit : undefined} disabled={page.kind !== 'image'}
-        aria-label={page.kind === 'image' ? `Editar página ${index + 1}` : page.name}>
+      <button className="page-thumb" onClick={page.kind === 'image' ? onEdit : onView}
+        aria-label={page.kind === 'image' ? `Editar página ${index + 1}` : `Abrir ${page.name}`}>
         {page.kind === 'image' && (thumb ? <img src={thumb} alt="" /> : <div className="spinner dark" />)}
         {page.kind === 'pdf' && (
           <div className="pdf-badge">
             <span>PDF</span>
             <small>{page.pdf_page_count} {page.pdf_page_count === 1 ? 'pág.' : 'págs.'}</small>
             <small className="pdf-name">{page.name}</small>
+            <small className="pdf-open">Abrir</small>
           </div>
         )}
         <span className="page-num">{index + 1}</span>
@@ -45,6 +47,8 @@ export function PagesGrid({ pages, pending, onEdit, onChanged }: {
   pages: ClaimPage[]; pending: number; onEdit: (p: ClaimPage) => void; onChanged: () => void
 }) {
   const [error, setError] = useState<string>()
+  const [viewing, setViewing] = useState<ClaimPage>()
+  const closeViewer = useCallback(() => setViewing(undefined), [])
   const totalPdfPages = pages.reduce((n, p) => n + (p.kind === 'pdf' ? p.pdf_page_count ?? 0 : 1), 0)
   return (
     <>
@@ -59,7 +63,7 @@ export function PagesGrid({ pages, pending, onEdit, onChanged }: {
       )}
       <ol className="page-grid">
         {pages.map((p, i) => (
-          <PageCard key={p.id} page={p} index={i} pages={pages} onEdit={() => onEdit(p)} onChanged={onChanged}
+          <PageCard key={p.id} page={p} index={i} pages={pages} onEdit={() => onEdit(p)} onView={() => setViewing(p)} onChanged={onChanged}
             onError={(e) => setError(e instanceof Error ? e.message : String(e))} />
         ))}
         {Array.from({ length: pending }, (_, i) => (
@@ -70,6 +74,7 @@ export function PagesGrid({ pages, pending, onEdit, onChanged }: {
         ))}
       </ol>
       {error && <p className="alert" role="alert" onClick={() => setError(undefined)}>{error}</p>}
+      {viewing && <PdfViewer path={viewing.original_path} name={viewing.name} onClose={closeViewer} />}
     </>
   )
 }

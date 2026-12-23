@@ -9,24 +9,15 @@ import type { ClaimPage } from '../data/types'
 import { getBlob } from '../data/api'
 import { parseHaciendaXml, parseInvoiceText, type InvoiceData } from './invoice'
 import { pdfSourcePath } from './pages'
+import { openPdf } from './pdfjs'
 
 type TesseractWorker = Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>>
 
 export type Progress = (msg: string) => void
 
-async function pdfjs() {
-  const [lib, worker] = await Promise.all([
-    import('pdfjs-dist'),
-    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
-  ])
-  lib.GlobalWorkerOptions.workerSrc = worker.default
-  return lib
-}
-
 /** Text of the first pages of a PDF, one line per visual line. Empty when the PDF is a scan. */
 async function pdfText(blob: Blob, maxPages = 4): Promise<{ text: string; doc: import('pdfjs-dist').PDFDocumentProxy; close: () => Promise<void> }> {
-  const lib = await pdfjs()
-  const task = lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) })
+  const task = await openPdf(blob)
   const doc = await task.promise
   const out: string[] = []
   for (let n = 1; n <= Math.min(doc.numPages, maxPages); n++) {
