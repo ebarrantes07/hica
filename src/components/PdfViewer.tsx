@@ -1,12 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useEffect, useRef, useState } from 'react'
-import { getBlob } from '../data/api'
-import { keys } from '../data/queries'
-import { useObjectUrl } from '../hooks'
+import { useBlob } from '../data/queries'
 import { openPdf } from '../lib/pdfjs'
+import { ViewerShell } from './ViewerShell'
 
-const ZOOMS = [1, 1.5, 2, 3]
 /** Keeps a page canvas within what phones can allocate. */
 const MAX_PIXELS = 12_000_000
 
@@ -67,16 +64,15 @@ function readableError(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
-/** Full-screen viewer for a PDF kept in Storage. Works inside the installed app, where new tabs are unreliable. */
+/** Viewer for a PDF kept in Storage. Works inside the installed app, where new tabs are unreliable. */
 export function PdfViewer({ path, name, onClose }: { path: string; name: string; onClose: () => void }) {
-  const { data: blob, error: loadError } = useQuery({ queryKey: keys.blob(path), queryFn: () => getBlob(path), staleTime: Infinity })
-  const url = useObjectUrl(blob)
-  const scroller = useRef<HTMLDivElement>(null)
-  const closeBtn = useRef<HTMLButtonElement>(null)
+  const { data: blob, error } = useBlob(path)
+  return <PdfBlobViewer blob={blob} error={error?.message} name={name} onClose={onClose} />
+}
+
+export function PdfBlobViewer({ blob, name, error: loadError, onClose }: { blob?: Blob; name: string; error?: string; onClose: () => void }) {
   const [doc, setDoc] = useState<PDFDocumentProxy>()
   const [error, setError] = useState<string>()
-  const [fit, setFit] = useState(0)
-  const [zoom, setZoom] = useState(0)
 
   useEffect(() => {
     if (!blob) return
@@ -91,37 +87,10 @@ export function PdfViewer({ path, name, onClose }: { path: string; name: string;
     return () => { cancelled = true; close() }
   }, [blob])
 
-  useEffect(() => {
-    const el = scroller.current!
-    const measure = () => setFit(Math.min(el.clientWidth - 16, 900))
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-
-  useEffect(() => {
-    closeBtn.current?.focus()
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  const problem = error ?? loadError?.message
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label={name}>
-      <header className="topbar dark">
-        <button ref={closeBtn} className="icon-btn" onClick={onClose} aria-label="Cerrar">✕</button>
-        <h1 className="viewer-name">{name}</h1>
-        <button className="icon-btn" onClick={() => setZoom((z) => z - 1)} disabled={zoom === 0} aria-label="Alejar">−</button>
-        <button className="icon-btn" onClick={() => setZoom((z) => z + 1)} disabled={zoom === ZOOMS.length - 1} aria-label="Acercar">+</button>
-        {url && <a className="btn ghost" href={url} download={/\.pdf$/i.test(name) ? name : `${name}.pdf`}>Descargar</a>}
-      </header>
-      <div className="viewer" ref={scroller}>
-        {problem ? <p className="viewer-note" role="alert">{problem}</p>
-          : !doc ? <div className="spinner viewer-note" role="status" aria-label="Abriendo el PDF" />
-            : fit > 0 && Array.from({ length: doc.numPages }, (_, i) => <PdfPage key={i} doc={doc} n={i + 1} width={fit * ZOOMS[zoom]} />)}
-      </div>
-    </div>
+    <ViewerShell name={name} blob={blob} fileName={/\.pdf$/i.test(name) ? name : `${name}.pdf`}
+      error={error ?? loadError} ready={!!doc} onClose={onClose}>
+      {(width) => doc && Array.from({ length: doc.numPages }, (_, i) => <PdfPage key={i} doc={doc} n={i + 1} width={width} />)}
+    </ViewerShell>
   )
 }

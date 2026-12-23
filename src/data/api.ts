@@ -54,6 +54,13 @@ export async function removeBlobs(paths: (string | null | undefined)[]): Promise
   await db.blobs.bulkDelete(list).catch(() => {})
 }
 
+/** Paths of the files directly inside a folder. */
+export async function listFiles(prefix: string): Promise<string[]> {
+  const res = await supabase.storage.from(BUCKET).list(prefix, { limit: 100, sortBy: { column: 'name', order: 'desc' } })
+  if (res.error) throw new Error(translateError(res.error.message))
+  return res.data.filter((f) => f.id).map((f) => `${prefix}/${f.name}`)
+}
+
 /** Lists every file under a folder (one level deep is enough for our layout: <uid>/<claim>/<page>/file). */
 async function listFolder(prefix: string): Promise<string[]> {
   const out: string[] = []

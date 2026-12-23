@@ -16,6 +16,7 @@ import { ItemsEditor } from './ItemsEditor'
 import { PageEditor } from './PageEditor'
 import { PagesGrid } from './PagesGrid'
 import { PdfPanel } from './PdfPanel'
+import { useCameraSession } from './useCameraSession'
 
 function useSaveClaim(claimId: string) {
   const qc = useQueryClient()
@@ -82,9 +83,13 @@ export function ClaimView({ claimId }: { claimId: string }) {
   const refresh = useRefreshClaim(claimId)
   const { save, error: saveError } = useSaveClaim(claimId)
   const queue = useUploadQueue(claimId)
+  const pagesChanged = () => {
+    qc.invalidateQueries({ queryKey: keys.pages(claimId) })
+    qc.invalidateQueries({ queryKey: keys.claims })
+  }
+  const camera = useCameraSession(claimId, queue, pagesChanged)
   const fileInput = useRef<HTMLInputElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
-  const [camera, setCamera] = useState(false)
   const [editing, setEditing] = useState<string>()
   const [title, setTitle] = useState<string>()
 
@@ -105,11 +110,6 @@ export function ClaimView({ claimId }: { claimId: string }) {
   const insurer = insurers?.find((i) => i.id === claim.insurer_id)
   const itemsTotal = items?.reduce((s, i) => s + Number(i.amount), 0) ?? Number(claim.total_amount)
 
-  const pagesChanged = () => {
-    qc.invalidateQueries({ queryKey: keys.pages(claimId) })
-    qc.invalidateQueries({ queryKey: keys.claims })
-  }
-
   const onFiles = (files: FileList | null) => {
     if (!files?.length) return
     for (const f of [...files]) {
@@ -122,16 +122,8 @@ export function ClaimView({ claimId }: { claimId: string }) {
     }
   }
 
-  const onCameraPhoto = async (blob: Blob) => {
-    // Returns right away so the next sheet can be shot; processing/upload runs in the queue.
-    queue.add(
-      () => addImagePage(claimId, { blob, name: `Foto ${new Date().toLocaleTimeString('es-CR')}`, source: 'camara', detect: true }),
-      pagesChanged,
-    )
-  }
-
   const openCamera = () => {
-    if (typeof navigator.mediaDevices?.getUserMedia === 'function') setCamera(true)
+    if (typeof navigator.mediaDevices?.getUserMedia === 'function') camera.start()
     else cameraInput.current?.click()
   }
 
@@ -209,15 +201,18 @@ export function ClaimView({ claimId }: { claimId: string }) {
         onChange={(e) => {
           const f = e.target.files?.[0]
           e.target.value = ''
-          if (f) onCameraPhoto(f)
+          if (f) camera.shoot(f, 'otro')
         }} />
 
-      {camera && (
+      {camera.open && (
         <CameraCapture
-          onCapture={onCameraPhoto}
+          onCapture={camera.shoot}
           pending={queue.pending}
-          onClose={() => setCamera(false)}
-          onUnavailable={() => { setCamera(false); cameraInput.current?.click() }}
+          shots={camera.shots}
+          onRemove={camera.removeShot}
+          onDone={camera.finish}
+          onDiscard={camera.discard}
+          onUnavailable={() => { camera.finish(); cameraInput.current?.click() }}
         />
       )}
       {editingPage && (
