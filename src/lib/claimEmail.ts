@@ -1,6 +1,6 @@
 import type { Claim, ClaimItem, Doctor, Patient, Provider } from '../data/types'
 import { ITEM_KIND_LABELS } from '../data/types'
-import { formatDate, formatMoney } from './format'
+import { formatDate, formatMoneyExact } from './format'
 
 export interface ClaimEmailInput {
   claim: Pick<Claim, 'title' | 'service_date' | 'total_amount' | 'currency' | 'insurer_ref'>
@@ -22,7 +22,7 @@ export function claimEmail({ claim, patient, doctor, items = [], providers = [],
   if (doctor?.name) lines.push(`Médico: ${doctor.name}${doctor.specialty ? ` (${doctor.specialty})` : ''}`)
   if (date) lines.push(`Fecha de atención: ${date}`)
   if (claim.insurer_ref) lines.push(`Referencia: ${claim.insurer_ref}`)
-  lines.push(`Monto total: ${formatMoney(claim.total_amount, claim.currency)}`)
+  lines.push(`Monto total: ${formatMoneyExact(claim.total_amount, claim.currency)}`)
 
   if (items.length) {
     lines.push('', 'Detalle:')
@@ -30,7 +30,7 @@ export function claimEmail({ claim, patient, doctor, items = [], providers = [],
       const provider = providers.find((p) => p.id === i.provider_id)?.name
       const extra = [provider, i.invoice_number && `factura ${i.invoice_number}`].filter(Boolean).join(', ')
       const label = i.description?.trim() || ITEM_KIND_LABELS[i.kind]
-      lines.push(`- ${label}${extra ? ` (${extra})` : ''}: ${formatMoney(i.amount, claim.currency)}`)
+      lines.push(`- ${label}${extra ? ` (${extra})` : ''}: ${formatMoneyExact(i.amount, claim.currency)}`)
     }
   }
   if (pageCount) lines.push('', `El PDF adjunto tiene ${pageCount} ${pageCount === 1 ? 'página' : 'páginas'}.`)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountToInput, fold, formatDate, formatMoney, formatPercent, groupAmount, parseAmount, reimbursedRatio, slug } from './format'
+import { amountToInput, fold, formatDate, formatMoney, formatMoneyExact, formatPercent, groupAmount, parseAmount, reimbursedRatio, slug } from './format'
 
 describe('parseAmount', () => {
   it.each([
@@ -24,7 +24,9 @@ describe('parseAmount', () => {
 
 describe('format', () => {
   it('formats colones the Costa Rican way', () => {
-    expect(formatMoney(1234567.5).replace(/\s/g, ' ')).toBe('₡1 234 567,50')
+    expect(formatMoneyExact(1234567.5).replace(/\s/g, ' ')).toBe('₡1 234 567,50')
+    expect(formatMoney(1945743.74).replace(/\s/g, ' ')).toBe('₡1 945 744')
+    expect(formatMoney(12.5, 'USD')).toContain('12,50')
     expect(formatMoney(25000).replace(/\s/g, ' ')).toBe('₡25 000')
   })
   it('round-trips amounts through the input format', () => {

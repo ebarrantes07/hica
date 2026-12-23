@@ -12,8 +12,6 @@ const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 
 
 const compact = new Intl.NumberFormat('es-CR', { notation: 'compact', maximumFractionDigits: 1 })
 const oneDecimal = new Intl.NumberFormat('es-CR', { maximumFractionDigits: 1 })
-/** Shares and splits can leave long decimals; whole colones are enough here. */
-const money = (v: number) => formatMoney(Math.round(v))
 
 function MonthChart({ months }: { months: MonthTotals[] }) {
   const [active, setActive] = useState<number | null>(null)
@@ -28,7 +26,7 @@ function MonthChart({ months }: { months: MonthTotals[] }) {
       </div>
       <div className="chart-readout" aria-hidden>
         {shown
-          ? <><strong>{money(shown.claimed)}</strong> reclamado · <strong>{money(shown.paid)}</strong> pagado en {MONTHS[active!].toLowerCase()}</>
+          ? <><strong>{formatMoney(shown.claimed)}</strong> reclamado · <strong>{formatMoney(shown.paid)}</strong> pagado en {MONTHS[active!].toLowerCase()}</>
           : 'Toca un mes para ver los montos'}
       </div>
       <div className="chart-plot">
@@ -38,7 +36,7 @@ function MonthChart({ months }: { months: MonthTotals[] }) {
         <div className="chart-cols">
           {months.map((m, i) => (
             <button key={MONTHS[i]} type="button" className={active === i ? 'on' : undefined}
-              aria-label={`${MONTHS[i]}: ${money(m.claimed)} reclamado, ${money(m.paid)} pagado`}
+              aria-label={`${MONTHS[i]}: ${formatMoney(m.claimed)} reclamado, ${formatMoney(m.paid)} pagado`}
               onPointerEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)}
               onPointerLeave={(e) => { if (e.pointerType === 'mouse') setActive(null) }} onBlur={() => setActive(null)}>
               <i className="claimed" style={{ height: `${(m.claimed / max) * 100}%` }} />
@@ -53,7 +51,7 @@ function MonthChart({ months }: { months: MonthTotals[] }) {
         <table className="data-table">
           <thead><tr><th>Mes</th><th>Reclamado</th><th>Pagado</th></tr></thead>
           <tbody>
-            {months.map((m, i) => <tr key={MONTHS[i]}><th scope="row">{MONTHS[i]}</th><td>{money(m.claimed)}</td><td>{money(m.paid)}</td></tr>)}
+            {months.map((m, i) => <tr key={MONTHS[i]}><th scope="row">{MONTHS[i]}</th><td>{formatMoney(m.claimed)}</td><td>{formatMoney(m.paid)}</td></tr>)}
           </tbody>
         </table>
       </details>
@@ -100,7 +98,7 @@ export function MetricsScreen() {
         <span className="muted">Reembolsado en {year}</span>
         <strong>{formatPercent(m.ratio)}</strong>
         <span className="muted">
-          {m.ratio === null ? 'Aún no hay montos presentados este año.' : `${money(m.paid)} de ${money(m.claimed)} reclamados`}
+          {m.ratio === null ? 'Aún no hay montos presentados este año.' : `${formatMoney(m.paid)} de ${formatMoney(m.claimed)} reclamados`}
         </span>
         {m.pending > 0 && m.resolvedRatio !== null && (
           <span className="muted">Sin contar lo pendiente: {formatPercent(m.resolvedRatio)}</span>
@@ -109,8 +107,8 @@ export function MetricsScreen() {
       </section>
 
       <div className="summary">
-        <div><span className="muted">Pendiente</span><strong>{money(m.pending)}</strong></div>
-        <div><span className="muted">Rechazado</span><strong>{money(m.rejected)}</strong></div>
+        <div><span className="muted">Pendiente</span><strong>{formatMoney(m.pending)}</strong></div>
+        <div><span className="muted">Rechazado</span><strong>{formatMoney(m.rejected)}</strong></div>
         <div>
           <span className="muted">Promedio hasta el pago</span>
           <strong>{m.daysToPay === null ? '—' : `${oneDecimal.format(m.daysToPay)} ${m.daysToPay === 1 ? 'día' : 'días'}`}</strong>
@@ -150,7 +148,7 @@ export function MetricsScreen() {
                       <span className="meter-name">{g.label}</span>
                       <strong>{formatPercent(ratio)}</strong>
                       <span className="meter" aria-hidden><i style={{ width: `${Math.min(ratio, 1) * 100}%` }} /></span>
-                      <span className="muted">{money(g.paid)} de {money(g.claimed)}</span>
+                      <span className="muted">{formatMoney(g.paid)} de {formatMoney(g.claimed)}</span>
                     </li>
                   )
                 })}
