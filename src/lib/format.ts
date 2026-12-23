@@ -2,19 +2,25 @@ import type { Currency } from '../data/types'
 
 const money = new Map<string, Intl.NumberFormat>()
 
-/** "₡1 234 567,50" (es-CR). Whole amounts drop the decimals. */
-export function formatMoney(amount: number | null | undefined, currency: Currency = 'CRC'): string {
-  const v = Number(amount ?? 0)
-  const whole = Number.isInteger(v)
-  const k = `${currency}:${whole}`
+function moneyFormat(currency: Currency, decimals: number): Intl.NumberFormat {
+  const k = `${currency}:${decimals}`
   let f = money.get(k)
   if (!f) {
-    f = new Intl.NumberFormat('es-CR', {
-      style: 'currency', currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2,
-    })
+    f = new Intl.NumberFormat('es-CR', { style: 'currency', currency, minimumFractionDigits: decimals, maximumFractionDigits: decimals })
     money.set(k, f)
   }
-  return f.format(v)
+  return f
+}
+
+/** "₡1 234 567,50" (es-CR), for what must match the invoices. Whole amounts drop the decimals. */
+export function formatMoneyExact(amount: number | null | undefined, currency: Currency = 'CRC'): string {
+  const v = Number(amount ?? 0)
+  return moneyFormat(currency, Number.isInteger(v) ? 0 : 2).format(v)
+}
+
+/** Amount to read on screen: colones are rounded to whole ones; the stored amount keeps its cents. */
+export function formatMoney(amount: number | null | undefined, currency: Currency = 'CRC'): string {
+  return currency === 'CRC' ? moneyFormat(currency, 0).format(Number(amount ?? 0)) : formatMoneyExact(amount, currency)
 }
 
 /** Text for an amount input, without currency sign or thousands separators: "1234567,50". */
