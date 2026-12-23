@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { createClaim } from '../data/api'
-import { keys, useCatalog, useClaims, useStorageUrl } from '../data/queries'
+import { keys, useCatalog, useClaims } from '../data/queries'
 import { STATUSES, STATUS_LABELS, type ClaimOverview, type ClaimStatus } from '../data/types'
 import { navigate } from '../hooks'
 import {
   EMPTY_FILTER, claimLines, filterClaims, groupByStatus, statusCounts, totals, yearsOf, type ClaimFilter, type StatusFilter,
 } from '../lib/claimFilter'
+import { avatarColors, initials } from '../lib/avatar'
 import { formatDate, formatMoney, formatPercent, reimbursedRatio, todayIso } from '../lib/format'
 import { countLegacyClaims, importLegacyClaims } from '../lib/legacyImport'
 
@@ -28,14 +29,15 @@ function loadView(): ListView {
   try { return { ...initial, ...JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}') } } catch { return initial }
 }
 
-function ClaimRow({ c, showStatus }: { c: ClaimOverview; showStatus: boolean }) {
-  const thumb = useStorageUrl(c.cover_thumb_path)
+function ClaimRow({ c, color, showStatus }: { c: ClaimOverview; color?: string; showStatus: boolean }) {
   const ratio = c.status === 'pagado' ? reimbursedRatio(c.paid_amount, c.total_amount) : null
   const [heading, detail] = claimLines(c)
   return (
     <li>
       <a href={`#/reclamo/${c.id}`} className="card claim-row">
-        <div className="claim-thumb">{thumb ? <img src={thumb} alt="" /> : <span aria-hidden>📄</span>}</div>
+        <div className={`avatar${c.patient_name ? '' : ' none'}`} style={{ background: c.patient_name ? color : undefined }} aria-hidden>
+          {initials(c.patient_name) || '?'}
+        </div>
         <div className="claim-main">
           <strong>{heading}</strong>
           {detail && <span className="claim-detail">{detail}</span>}
@@ -101,6 +103,7 @@ export function ClaimList() {
   const set = (patch: Partial<ClaimFilter>) => setFilter((f) => ({ ...f, ...patch }))
   const shown = filterClaims(claims ?? [], filter)
   const t = totals(shown)
+  const colors = avatarColors(patients ?? [])
   const counts = statusCounts(claims ?? [], filter)
   // With a single status chosen there is nothing to group.
   const oneStatus = filter.status !== 'all' && filter.status !== 'pendientes'
@@ -189,12 +192,12 @@ export function ClaimList() {
               {g.amount > 0 && <strong>{formatMoney(g.amount)}</strong>}
             </summary>
             <ul className="claim-list">
-              {g.claims.map((c) => <ClaimRow key={c.id} c={c} showStatus={false} />)}
+              {g.claims.map((c) => <ClaimRow key={c.id} c={c} color={colors.get(c.patient_id ?? '')} showStatus={false} />)}
             </ul>
           </details>
         )) : (
           <ul className="claim-list">
-            {shown.map((c) => <ClaimRow key={c.id} c={c} showStatus />)}
+            {shown.map((c) => <ClaimRow key={c.id} c={c} color={colors.get(c.patient_id ?? '')} showStatus />)}
           </ul>
         )}
       </main>

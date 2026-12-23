@@ -14,6 +14,7 @@ Aplicación web (PWA, funciona en móvil y PC) para armar los reclamos a la aseg
   Historial de estados y de envíos.
 - **Documentos** desde la cámara (varias hojas seguidas, se suben en segundo plano) o desde archivos
   (JPG, PNG, WebP, PDF). Editor tipo CamScanner: detección de bordes, recorte con perspectiva, rotación, filtros.
+- **Visor de PDF** dentro de la app para los archivos adjuntos y las copias de lo enviado (en el historial).
 - **PDF** armado en el dispositivo; compartir (menú del sistema), descargar o ver. Se guarda una copia de
   lo enviado y se puede marcar el reclamo como presentado.
 - **Lista** agrupada por estado (opcional), con búsqueda (sin tildes), filtros por año, estado y paciente, y totales reclamado/pagado/pendiente.
