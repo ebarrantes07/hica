@@ -24,6 +24,14 @@ export function amountToInput(amount: number | null | undefined): string {
   return Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ',')
 }
 
+/** Adds thousands separators to a typed amount ("125000,50" → "125 000,50"); anything else is left as is. */
+export function groupAmount(text: string): string {
+  const v = parseAmount(text)
+  if (v === null || Number.isNaN(v)) return text
+  const [whole, cents] = amountToInput(v).split(',')
+  return whole.replace(/\B(?=(\d{3})+$)/g, '\u00a0') + (cents ? `,${cents}` : '')
+}
+
 /**
  * Parses what people type in Costa Rica: "12 500", "12.500", "12,500.75", "12.500,75", "₡12500".
  * Returns null for empty input and NaN for garbage.
@@ -55,6 +63,13 @@ export function formatDate(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso)
   return Number.isNaN(d.getTime()) ? '' : dateFmt.format(d)
+}
+
+const dayFmt = new Intl.DateTimeFormat('es-CR', { day: 'numeric', month: 'short' })
+
+/** "5 mar" from "2026-03-05". */
+export function formatDayMonth(iso: string | null | undefined): string {
+  return iso ? dayFmt.format(new Date(`${iso}T00:00:00`)) : ''
 }
 
 /** Today as YYYY-MM-DD in the device's time zone. */

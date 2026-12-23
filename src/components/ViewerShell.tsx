@@ -5,13 +5,15 @@ import { useBackClose } from '../lib/backClose'
 const ZOOMS = [1, 1.5, 2, 3]
 
 /** Full-screen frame shared by the photo and PDF viewers: name, zoom, download and scrolling area. */
-export function ViewerShell({ name, blob, fileName, error, ready, action, onClose, children }: {
+export function ViewerShell({ name, blob, fileName, error, ready, action, footer, onClose, children }: {
   name: string
   blob?: Blob
   fileName: string
   error?: string
   ready: boolean
   action?: ReactNode
+  /** Tools for what is being viewed, below it. */
+  footer?: ReactNode
   onClose: () => void
   /** Draws the content at the given width in CSS pixels. */
   children: (width: number) => ReactNode
@@ -60,6 +62,7 @@ export function ViewerShell({ name, blob, fileName, error, ready, action, onClos
           : !ready ? <div className="spinner viewer-note" role="status" aria-label="Abriendo" />
             : fit > 0 && children(fit * ZOOMS[zoom])}
       </div>
+      {footer}
     </div>
   )
 }

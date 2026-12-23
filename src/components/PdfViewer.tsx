@@ -1,5 +1,5 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useBlob } from '../data/queries'
 import { openPdf } from '../lib/pdfjs'
 import { ViewerShell } from './ViewerShell'
@@ -65,12 +65,14 @@ function readableError(e: unknown): string {
 }
 
 /** Viewer for a PDF kept in Storage. Works inside the installed app, where new tabs are unreliable. */
-export function PdfViewer({ path, name, onClose }: { path: string; name: string; onClose: () => void }) {
+export function PdfViewer({ path, name, footer, onClose }: { path: string; name: string; footer?: ReactNode; onClose: () => void }) {
   const { data: blob, error } = useBlob(path)
-  return <PdfBlobViewer blob={blob} error={error?.message} name={name} onClose={onClose} />
+  return <PdfBlobViewer blob={blob} error={error?.message} name={name} footer={footer} onClose={onClose} />
 }
 
-export function PdfBlobViewer({ blob, name, error: loadError, onClose }: { blob?: Blob; name: string; error?: string; onClose: () => void }) {
+export function PdfBlobViewer({ blob, name, error: loadError, footer, onClose }: {
+  blob?: Blob; name: string; error?: string; footer?: ReactNode; onClose: () => void
+}) {
   const [doc, setDoc] = useState<PDFDocumentProxy>()
   const [error, setError] = useState<string>()
 
@@ -89,7 +91,7 @@ export function PdfBlobViewer({ blob, name, error: loadError, onClose }: { blob?
 
   return (
     <ViewerShell name={name} blob={blob} fileName={/\.pdf$/i.test(name) ? name : `${name}.pdf`}
-      error={error ?? loadError} ready={!!doc} onClose={onClose}>
+      error={error ?? loadError} ready={!!doc} footer={footer} onClose={onClose}>
       {(width) => doc && Array.from({ length: doc.numPages }, (_, i) => <PdfPage key={i} doc={doc} n={i + 1} width={width} />)}
     </ViewerShell>
   )

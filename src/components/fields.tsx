@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { amountToInput, parseAmount } from '../lib/format'
+import { flushSync } from 'react-dom'
+import { amountToInput, groupAmount, parseAmount } from '../lib/format'
 
 /** Saves a value; resolves to whether it worked. */
 type Commit<T> = (v: T) => Promise<boolean>
@@ -61,9 +62,13 @@ export function AmountInput({ value, onCommit, label, placeholder = '0', disable
         {label}
         <span className="amount">
           <span aria-hidden>₡</span>
-          <input inputMode="decimal" autoComplete="off" value={text} placeholder={placeholder} disabled={disabled}
+          <input inputMode="decimal" autoComplete="off" value={phase === 'editing' ? text : groupAmount(text)} placeholder={placeholder} disabled={disabled}
             aria-invalid={bad} aria-label={label}
-            onFocus={() => setPhase('editing')}
+            onFocus={(e) => {
+              // Removing the separators drops the selection; select it all so typing replaces the amount.
+              flushSync(() => setPhase('editing'))
+              e.target.select()
+            }}
             onChange={(e) => { setText(e.target.value); setBad(false) }}
             onBlur={commit} />
         </span>
