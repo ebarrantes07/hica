@@ -2,6 +2,7 @@ import { useState } from 'react'
 import * as api from '../data/api'
 import { useQueryClient } from '@tanstack/react-query'
 import { keys } from '../data/queries'
+import { trackSave } from '../data/saveStatus'
 import { ITEM_KIND_LABELS, type Claim, type ClaimItem, type ClaimPage, type ItemKind } from '../data/types'
 import { CatalogSelect } from './Catalogs'
 import { AmountInput, TextField } from './fields'
@@ -9,14 +10,13 @@ import { InvoiceSuggestions } from './InvoiceSuggestions'
 
 export function ItemsEditor({ claim, items, pages, onChanged }: { claim: Claim; items: ClaimItem[]; pages: ClaimPage[]; onChanged: () => void }) {
   const qc = useQueryClient()
-  const [error, setError] = useState<string>()
   const [reading, setReading] = useState(false)
 
   const run = async (fn: () => Promise<unknown>) => {
-    setError(undefined)
-    try { await fn() } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    const ok = await trackSave(fn)
     await qc.invalidateQueries({ queryKey: keys.items(claim.id) })
     onChanged()
+    return ok
   }
 
   const add = () => run(() => api.addItem(claim.id, {
@@ -51,7 +51,6 @@ export function ItemsEditor({ claim, items, pages, onChanged }: { claim: Claim; 
             onClick={() => { if (confirm('¿Quitar esta línea?')) run(() => api.deleteItem(it.id)) }}>✕</button>
         </div>
       ))}
-      {error && <p className="alert" role="alert">{error}</p>}
       <div className="row">
         <button className="btn" onClick={add}>+ Agregar línea</button>
         <button className="btn" onClick={() => setReading(true)}>🧾 Leer facturas</button>

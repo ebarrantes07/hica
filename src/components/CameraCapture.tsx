@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStorageUrl } from '../data/queries'
 import type { ClaimPage, PageCategory } from '../data/types'
 import { FULL_QUAD, canvasToBlob, makeCanvas } from '../lib/image'
+import { useBackClose } from '../lib/backClose'
 import { ImageViewer } from './ImageViewer'
 import type { Shot } from './useCameraSession'
 
@@ -98,6 +99,7 @@ export function CameraCapture({ onCapture, pending = 0, shots, onRemove, onDone,
     if (count === 0) onDone()
     else if (confirm(count === 1 ? '¿Descartar la foto que acabas de tomar?' : `¿Descartar las ${count} fotos que acabas de tomar?`)) onDiscard()
   }
+  useBackClose(cancel)
 
   return (
     <div className="overlay camera">

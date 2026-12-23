@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { createClaim } from '../data/api'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createClaim, listCatalog } from '../data/api'
+import { defaultInsurer, rememberNew } from '../data/newClaims'
 import { keys, useCatalog, useClaims } from '../data/queries'
 import { STATUSES, STATUS_LABELS, type ClaimOverview, type ClaimStatus } from '../data/types'
 import { navigate } from '../hooks'
@@ -28,6 +29,9 @@ function loadView(): ListView {
   const initial: ListView = { grouped: true, collapsed: [] }
   try { return { ...initial, ...JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}') } } catch { return initial }
 }
+
+/** Where the list was, to come back to the same place after opening a claim. */
+let lastScroll = 0
 
 function ClaimRow({ c, color, showStatus }: { c: ClaimOverview; color?: string; showStatus: boolean }) {
   const ratio = c.status === 'pagado' ? reimbursedRatio(c.paid_amount, c.total_amount) : null
@@ -100,6 +104,16 @@ export function ClaimList() {
 
   useEffect(() => { try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)) } catch { /* private mode */ } }, [view])
 
+  const restored = useRef(false)
+  const loaded = !!claims
+  useLayoutEffect(() => {
+    if (!loaded) return
+    if (!restored.current) { restored.current = true; window.scrollTo(0, lastScroll) }
+    const onScroll = () => { lastScroll = window.scrollY }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [loaded])
+
   const set = (patch: Partial<ClaimFilter>) => setFilter((f) => ({ ...f, ...patch }))
   const shown = filterClaims(claims ?? [], filter)
   const t = totals(shown)
@@ -117,7 +131,11 @@ export function ClaimList() {
   const create = async () => {
     setCreating(true)
     try {
-      const c = await createClaim({ service_date: todayIso(), patient_id: filter.patientId || null })
+      const insurers = await qc.ensureQueryData({ queryKey: keys.catalog('insurers'), queryFn: () => listCatalog('insurers') }).catch(() => [])
+      const c = await createClaim({
+        service_date: todayIso(), patient_id: filter.patientId || null, insurer_id: defaultInsurer(insurers, claims ?? []),
+      })
+      rememberNew(c)
       qc.invalidateQueries({ queryKey: keys.claims })
       navigate(`/reclamo/${c.id}`)
     } catch (e) {

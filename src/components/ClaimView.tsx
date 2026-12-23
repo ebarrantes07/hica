@@ -1,7 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as api from '../data/api'
 import { keys, useCatalog, useClaim, useItems, usePages, useRefreshClaim } from '../data/queries'
+import { dropIfUntouched } from '../data/newClaims'
+import { dismissSaveStatus, trackSave } from '../data/saveStatus'
 import type { Claim, ClaimPage } from '../data/types'
 import { STATUSES, STATUS_LABELS } from '../data/types'
 import { useUploadQueue } from '../data/uploadQueue'
@@ -16,28 +18,20 @@ import { ItemsEditor } from './ItemsEditor'
 import { PageEditor } from './PageEditor'
 import { PagesGrid } from './PagesGrid'
 import { PdfPanel } from './PdfPanel'
+import { SaveStatus } from './SaveStatus'
 import { useCameraSession } from './useCameraSession'
 
 function useSaveClaim(claimId: string) {
   const qc = useQueryClient()
-  const [error, setError] = useState<string>()
-  const save = async (patch: api.ClaimPatch) => {
-    setError(undefined)
-    try {
-      const updated = await api.updateClaim(claimId, patch)
-      qc.setQueryData(keys.claim(claimId), updated)
-      qc.invalidateQueries({ queryKey: keys.claims })
-      if ('status' in patch) qc.invalidateQueries({ queryKey: keys.history(claimId) })
-      return updated
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-      qc.invalidateQueries({ queryKey: keys.claim(claimId) })
-    }
-  }
-  return { save, error }
+  return (patch: api.ClaimPatch) => trackSave(async () => {
+    const updated = await api.updateClaim(claimId, patch)
+    qc.setQueryData(keys.claim(claimId), updated)
+    qc.invalidateQueries({ queryKey: keys.claims })
+    if ('status' in patch) qc.invalidateQueries({ queryKey: keys.history(claimId) })
+  })
 }
 
-function StatusPanel({ claim, save }: { claim: Claim; save: (p: api.ClaimPatch) => void }) {
+function StatusPanel({ claim, save }: { claim: Claim; save: (p: api.ClaimPatch) => Promise<boolean> }) {
   const ratio = reimbursedRatio(claim.paid_amount, claim.total_amount)
   const uncovered = claim.paid_amount !== null ? Math.max(0, Number(claim.total_amount) - Number(claim.paid_amount)) : null
   return (
@@ -81,7 +75,7 @@ export function ClaimView({ claimId }: { claimId: string }) {
   const { data: doctors } = useCatalog('doctors')
   const { data: insurers } = useCatalog('insurers')
   const refresh = useRefreshClaim(claimId)
-  const { save, error: saveError } = useSaveClaim(claimId)
+  const save = useSaveClaim(claimId)
   const queue = useUploadQueue(claimId)
   const pagesChanged = () => {
     qc.invalidateQueries({ queryKey: keys.pages(claimId) })
@@ -92,6 +86,17 @@ export function ClaimView({ claimId }: { claimId: string }) {
   const cameraInput = useRef<HTMLInputElement>(null)
   const [editing, setEditing] = useState<string>()
   const [title, setTitle] = useState<string>()
+
+  useLayoutEffect(() => { window.scrollTo(0, 0) }, [])
+
+  // A claim created by mistake and left empty should not stay in the list.
+  useEffect(() => () => {
+    dismissSaveStatus()
+    setTimeout(() => {
+      if (window.location.hash.includes(claimId)) return
+      dropIfUntouched(claimId).then((dropped) => { if (dropped) qc.invalidateQueries({ queryKey: keys.claims }) }).catch(() => {})
+    }, 0)
+  }, [claimId, qc])
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (queue.pending > 0) e.preventDefault() }
@@ -146,14 +151,15 @@ export function ClaimView({ claimId }: { claimId: string }) {
           placeholder={[patient?.name, doctor?.name].filter(Boolean).join(' — ') || 'Nombre del reclamo (opcional)'}
           aria-label="Nombre del reclamo"
           onChange={(e) => setTitle(e.target.value)}
-          onBlur={() => { if (title !== undefined && title.trim() !== claim.title) save({ title: title.trim() }); setTitle(undefined) }}
+          onBlur={async () => {
+            // Keep what was typed when it could not be saved.
+            if (title === undefined || title.trim() === claim.title || await save({ title: title.trim() })) setTitle(undefined)
+          }}
         />
         <button className="icon-btn danger" onClick={remove} aria-label="Eliminar reclamo" title="Eliminar reclamo">🗑</button>
       </div>
 
       <main className="content">
-        {saveError && <p className="alert" role="alert">{saveError}</p>}
-
         <h2 className="section-title">Datos de la atención</h2>
         <section className="card meta">
           <CatalogSelect table="patients" label="Paciente" value={claim.patient_id} onChange={(v) => save({ patient_id: v })} />
@@ -190,6 +196,7 @@ export function ClaimView({ claimId }: { claimId: string }) {
         <ClaimHistory claimId={claimId} />
       </main>
 
+      <SaveStatus />
       <footer className="actionbar">
         <button className="btn" onClick={openCamera}>📷 Cámara</button>
         <button className="btn" onClick={() => fileInput.current?.click()}>📁 Archivos</button>
