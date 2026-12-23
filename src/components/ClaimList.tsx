@@ -31,6 +31,9 @@ function loadView(): ListView {
   try { return { ...initial, ...JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}') } } catch { return initial }
 }
 
+/** Totals without cents: they are for a quick look and have little room on a phone. */
+const wholeMoney = (v: number) => formatMoney(Math.round(v))
+
 /** Where the list was, to come back to the same place after opening a claim. */
 let lastScroll = 0
 
@@ -176,9 +179,9 @@ export function ClaimList() {
 
         {claims && claims.length > 0 && (
           <div className="summary compact" aria-live="polite">
-            <div><span className="muted">Reclamado</span><strong>{formatMoney(t.claimed)}</strong></div>
-            <div><span className="muted">Pagado</span><strong>{formatMoney(t.paid)}</strong></div>
-            <div><span className="muted">Pendiente</span><strong>{formatMoney(t.pending)}</strong></div>
+            <div><span className="muted">Reclamado</span><strong>{wholeMoney(t.claimed)}</strong></div>
+            <div><span className="muted">Pagado</span><strong>{wholeMoney(t.paid)}</strong></div>
+            <div><span className="muted">Pendiente</span><strong>{wholeMoney(t.pending)}</strong></div>
           </div>
         )}
 
@@ -210,7 +213,7 @@ export function ClaimList() {
             <summary>
               <span className={`group-name st-${g.status}`}>{STATUS_LABELS[g.status]}</span>
               <span className="muted">{g.claims.length}</span>
-              {g.amount > 0 && <strong>{formatMoney(g.amount)}</strong>}
+              {g.amount > 0 && <strong>{wholeMoney(g.amount)}</strong>}
             </summary>
             <ul className="claim-list">
               {g.claims.map((c) => <ClaimRow key={c.id} c={c} color={colors.get(c.patient_id ?? '')} showStatus={false} />)}
