@@ -1,11 +1,13 @@
-import type { ClaimOverview, ClaimStatus } from '../data/types'
+import { STATUSES, type ClaimOverview, type ClaimStatus } from '../data/types'
 import { fold } from './format'
+
+export type StatusFilter = ClaimStatus | 'all' | 'pendientes'
 
 export interface ClaimFilter {
   text: string
   /** 'all' or a year like '2026'. */
   year: string
-  status: ClaimStatus | 'all' | 'pendientes'
+  status: StatusFilter
   patientId: string
 }
 
@@ -21,11 +23,38 @@ export function claimTitle(c: Pick<ClaimOverview, 'title' | 'patient_name' | 'do
   return [c.patient_name, who].filter(Boolean).join(' — ') || 'Reclamo sin datos'
 }
 
+/** Heading and second line of a claim in the list: a typed title goes first, otherwise the patient. */
+export function claimLines(c: Pick<ClaimOverview, 'title' | 'patient_name' | 'doctor_name' | 'doctor_specialty'>): [string, string] {
+  const who = [c.doctor_name, c.doctor_specialty].filter(Boolean).join(' · ')
+  if (c.title.trim()) return [c.title.trim(), [c.patient_name, who].filter(Boolean).join(' — ')]
+  return c.patient_name ? [c.patient_name, who] : [claimTitle(c), '']
+}
+
+const matchesStatus = (c: ClaimOverview, s: StatusFilter) =>
+  s === 'all' || (s === 'pendientes' ? c.status === 'presentado' || c.status === 'en_tramite' : c.status === s)
+
+/** How many claims each status button would show with the other filters applied. */
+export function statusCounts(claims: ClaimOverview[], f: ClaimFilter): Record<StatusFilter, number> {
+  const rest = filterClaims(claims, { ...f, status: 'all' })
+  const count = (s: StatusFilter) => rest.filter((c) => matchesStatus(c, s)).length
+  return Object.fromEntries((['all', 'pendientes', ...STATUSES] as StatusFilter[]).map((s) => [s, count(s)])) as Record<StatusFilter, number>
+}
+
+export interface StatusGroup { status: ClaimStatus; claims: ClaimOverview[]; amount: number }
+
+/** Claims by status, in the order a claim goes through them. Empty groups are left out; amounts are CRC only. */
+export function groupByStatus(claims: ClaimOverview[]): StatusGroup[] {
+  return STATUSES.map((status) => {
+    const own = claims.filter((c) => c.status === status)
+    return { status, claims: own, amount: own.reduce((a, c) => a + (c.currency === 'CRC' ? Number(c.total_amount) : 0), 0) }
+  }).filter((g) => g.claims.length > 0)
+}
+
 export function filterClaims(claims: ClaimOverview[], f: ClaimFilter): ClaimOverview[] {
   const words = fold(f.text).split(/\s+/).filter(Boolean)
   return claims.filter((c) => {
     if (f.year !== 'all' && claimYear(c) !== f.year) return false
-    if (f.status === 'pendientes' ? !['presentado', 'en_tramite'].includes(c.status) : f.status !== 'all' && c.status !== f.status) return false
+    if (!matchesStatus(c, f.status)) return false
     if (f.patientId && c.patient_id !== f.patientId) return false
     if (words.length) {
       const hay = fold([

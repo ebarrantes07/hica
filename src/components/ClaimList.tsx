@@ -2,9 +2,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { createClaim } from '../data/api'
 import { keys, useCatalog, useClaims, useStorageUrl } from '../data/queries'
-import { STATUSES, STATUS_LABELS, type ClaimOverview } from '../data/types'
+import { STATUSES, STATUS_LABELS, type ClaimOverview, type ClaimStatus } from '../data/types'
 import { navigate } from '../hooks'
-import { EMPTY_FILTER, claimTitle, filterClaims, totals, yearsOf, type ClaimFilter } from '../lib/claimFilter'
+import {
+  EMPTY_FILTER, claimLines, filterClaims, groupByStatus, statusCounts, totals, yearsOf, type ClaimFilter, type StatusFilter,
+} from '../lib/claimFilter'
 import { formatDate, formatMoney, formatPercent, reimbursedRatio, todayIso } from '../lib/format'
 import { countLegacyClaims, importLegacyClaims } from '../lib/legacyImport'
 
@@ -14,24 +16,38 @@ function loadFilter(): ClaimFilter {
   try { return { ...EMPTY_FILTER, ...JSON.parse(sessionStorage.getItem(FILTER_KEY) ?? '{}') } } catch { return EMPTY_FILTER }
 }
 
-function ClaimRow({ c }: { c: ClaimOverview }) {
+const STATUS_FILTERS: [StatusFilter, string][] = [
+  ['all', 'Todos'], ['pendientes', 'Pendientes'], ...STATUSES.map((s): [StatusFilter, string] => [s, STATUS_LABELS[s]]),
+]
+
+const VIEW_KEY = 'hica.listView'
+interface ListView { grouped: boolean; collapsed: ClaimStatus[] }
+
+function loadView(): ListView {
+  const initial: ListView = { grouped: true, collapsed: [] }
+  try { return { ...initial, ...JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}') } } catch { return initial }
+}
+
+function ClaimRow({ c, showStatus }: { c: ClaimOverview; showStatus: boolean }) {
   const thumb = useStorageUrl(c.cover_thumb_path)
   const ratio = c.status === 'pagado' ? reimbursedRatio(c.paid_amount, c.total_amount) : null
+  const [heading, detail] = claimLines(c)
   return (
     <li>
       <a href={`#/reclamo/${c.id}`} className="card claim-row">
         <div className="claim-thumb">{thumb ? <img src={thumb} alt="" /> : <span aria-hidden>📄</span>}</div>
         <div className="claim-main">
-          <strong>{claimTitle(c)}</strong>
+          <strong>{heading}</strong>
+          {detail && <span className="claim-detail">{detail}</span>}
           <span className="muted">
             {[formatDate(c.service_date), c.insurer_ref && `Ref. ${c.insurer_ref}`, `${c.page_count} ${c.page_count === 1 ? 'doc.' : 'docs.'}`]
               .filter(Boolean).join(' · ')}
           </span>
         </div>
         <div className="claim-side">
-          <span className={`badge st-${c.status}`}>{STATUS_LABELS[c.status]}</span>
+          {showStatus && <span className={`badge st-${c.status}`}>{STATUS_LABELS[c.status]}</span>}
           <strong>{formatMoney(c.total_amount, c.currency)}</strong>
-          {ratio !== null && <span className="muted">Pagado {formatPercent(ratio)}</span>}
+          {ratio !== null && <span className="muted">Reembolsado {formatPercent(ratio)}</span>}
         </div>
       </a>
     </li>
@@ -75,13 +91,24 @@ export function ClaimList() {
   const { data: claims, error, isPending } = useClaims()
   const { data: patients } = useCatalog('patients')
   const [filter, setFilter] = useState<ClaimFilter>(loadFilter)
+  const [view, setView] = useState<ListView>(loadView)
   const [creating, setCreating] = useState(false)
 
   useEffect(() => { try { sessionStorage.setItem(FILTER_KEY, JSON.stringify(filter)) } catch { /* private mode */ } }, [filter])
 
+  useEffect(() => { try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)) } catch { /* private mode */ } }, [view])
+
   const set = (patch: Partial<ClaimFilter>) => setFilter((f) => ({ ...f, ...patch }))
   const shown = filterClaims(claims ?? [], filter)
   const t = totals(shown)
+  const counts = statusCounts(claims ?? [], filter)
+  // With a single status chosen there is nothing to group.
+  const oneStatus = filter.status !== 'all' && filter.status !== 'pendientes'
+  const grouped = view.grouped && !oneStatus
+  const toggleGroup = (s: ClaimStatus, open: boolean) => setView((v) => {
+    if (open !== v.collapsed.includes(s)) return v
+    return { ...v, collapsed: open ? v.collapsed.filter((x) => x !== s) : [...v.collapsed, s] }
+  })
   const filtered = JSON.stringify(filter) !== JSON.stringify(EMPTY_FILTER)
 
   const create = async () => {
@@ -105,20 +132,22 @@ export function ClaimList() {
           <input type="search" className="span-all" placeholder="Buscar paciente, doctor, especialidad, referencia…"
             value={filter.text} onChange={(e) => set({ text: e.target.value })} aria-label="Buscar" />
           <select value={filter.year} onChange={(e) => set({ year: e.target.value })} aria-label="Año">
-            <option value="all">Todos los años</option>
+            <option value="all">Año: todos</option>
             {yearsOf(claims ?? []).map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
-          <select value={filter.status} onChange={(e) => set({ status: e.target.value as ClaimFilter['status'] })} aria-label="Estado">
-            <option value="all">Todos los estados</option>
-            <option value="pendientes">Pendientes de pago</option>
-            {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
-          </select>
           <select value={filter.patientId} onChange={(e) => set({ patientId: e.target.value })} aria-label="Paciente">
-            <option value="">Todos los pacientes</option>
+            <option value="">Paciente: todos</option>
             {patients?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          {filtered && <button className="link-btn" onClick={() => setFilter(EMPTY_FILTER)}>Limpiar filtros</button>}
         </div>
+        {claims && claims.length > 0 && (
+          <div className="tabs status-tabs" role="group" aria-label="Filtrar por estado">
+            {STATUS_FILTERS.filter(([s]) => s === 'all' || counts[s] > 0 || filter.status === s).map(([s, label]) => (
+              <button key={s} type="button" className={`tab${filter.status === s ? ' on' : ''}`} aria-pressed={filter.status === s}
+                onClick={() => set({ status: s })}>{label} <span className="tab-count">{counts[s]}</span></button>
+            ))}
+          </div>
+        )}
 
         {claims && claims.length > 0 && (
           <div className="summary" aria-live="polite">
@@ -139,9 +168,35 @@ export function ClaimList() {
         )}
         {claims && claims.length > 0 && shown.length === 0 && <div className="empty"><p>Ningún reclamo coincide con los filtros.</p></div>}
 
-        <ul className="claim-list">
-          {shown.map((c) => <ClaimRow key={c.id} c={c} />)}
-        </ul>
+        {claims && claims.length > 0 && (
+          <div className="list-options">
+            {!oneStatus && (
+              <label className="check">
+                <input type="checkbox" checked={view.grouped} onChange={(e) => setView((v) => ({ ...v, grouped: e.target.checked }))} />
+                Agrupar por estado
+              </label>
+            )}
+            {filtered && <button className="link-btn" onClick={() => setFilter(EMPTY_FILTER)}>Limpiar filtros</button>}
+          </div>
+        )}
+
+        {grouped ? groupByStatus(shown).map((g) => (
+          <details key={g.status} className="claim-group" open={!view.collapsed.includes(g.status)}
+            onToggle={(e) => toggleGroup(g.status, e.currentTarget.open)}>
+            <summary>
+              <span className={`group-name st-${g.status}`}>{STATUS_LABELS[g.status]}</span>
+              <span className="muted">{g.claims.length}</span>
+              {g.amount > 0 && <strong>{formatMoney(g.amount)}</strong>}
+            </summary>
+            <ul className="claim-list">
+              {g.claims.map((c) => <ClaimRow key={c.id} c={c} showStatus={false} />)}
+            </ul>
+          </details>
+        )) : (
+          <ul className="claim-list">
+            {shown.map((c) => <ClaimRow key={c.id} c={c} showStatus />)}
+          </ul>
+        )}
       </main>
 
       <footer className="actionbar">

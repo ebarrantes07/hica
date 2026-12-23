@@ -16,7 +16,7 @@ Aplicación web (PWA, funciona en móvil y PC) para armar los reclamos a la aseg
   (JPG, PNG, WebP, PDF). Editor tipo CamScanner: detección de bordes, recorte con perspectiva, rotación, filtros.
 - **PDF** armado en el dispositivo; compartir (menú del sistema), descargar o ver. Se guarda una copia de
   lo enviado y se puede marcar el reclamo como presentado.
-- **Lista** con búsqueda (sin tildes), filtros por año, estado y paciente, y totales reclamado/pagado/pendiente.
+- **Lista** agrupada por estado (opcional), con búsqueda (sin tildes), filtros por año, estado y paciente, y totales reclamado/pagado/pendiente.
 - **Métricas** por año: porcentaje reembolsado (total, por paciente, tipo de gasto, especialidad y doctor),
   pendiente, rechazado, días promedio hasta el pago, reclamos por estado y montos por mes.
 - Montos en colones con formato es-CR; acepta `12 500`, `12.500,50` o `12500.50`.
