@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { claimEmail } from './claimEmail'
-import { buildMime, encodeHeader, isEmail, parseAddresses } from './gmail'
+import { buildMime, encodeHeader, isEmail, mailtoUrl, parseAddresses } from './gmail'
 
 const nbsp = (s: string) => s.replace(/\s/g, ' ')
 
@@ -46,6 +46,14 @@ describe('gmail mime', () => {
     expect(mime.trimEnd().endsWith('--B--')).toBe(true)
     const text = mime.split('--B')[1].split('\r\n\r\n')[1].replace(/\r\n/g, '')
     expect(new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)))).toBe('Línea 1\r\nLínea 2')
+  })
+
+  it('sends a copy only when there is one', () => {
+    const msg = { to: ['reclamos@aseguradora.cr'], subject: 'S', body: 'B' }
+    expect(buildMime({ ...msg, cc: ['yo@x.com', 'b@y.cr'] })).toContain('\r\nCc: yo@x.com, b@y.cr\r\n')
+    expect(buildMime({ ...msg, cc: [] })).not.toContain('Cc:')
+    expect(mailtoUrl({ ...msg, cc: ['yo+1@x.com'] })).toBe('mailto:reclamos@aseguradora.cr?cc=yo%2B1@x.com&subject=S&body=B')
+    expect(mailtoUrl(msg)).toBe('mailto:reclamos@aseguradora.cr?subject=S&body=B')
   })
 
   it('parses and checks addresses', () => {

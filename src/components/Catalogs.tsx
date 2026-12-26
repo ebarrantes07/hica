@@ -55,7 +55,8 @@ const CATALOGS: Record<CatalogName, { title: string; singular: string; fields: F
     title: 'Aseguradoras', singular: 'aseguradora',
     fields: [
       { key: 'name', label: 'Nombre', required: true },
-      { key: 'claims_email', label: 'Correo de reclamos', type: 'email' },
+      { key: 'claims_email', label: 'Correo de reclamos', type: 'email', placeholder: 'reclamos@aseguradora.com' },
+      { key: 'cc_email', label: 'Enviar copia (CC) a', type: 'email', placeholder: 'tu@correo.com' },
     ],
   },
 }
@@ -107,7 +108,7 @@ export function CatalogForm<K extends CatalogName>({ table, initial, initialName
               {Object.entries(f.choices).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           ) : (
-            <input type={f.type ?? 'text'} required={f.required} placeholder={f.placeholder} value={values[f.key]}
+            <input type={f.type ?? 'text'} multiple={f.type === 'email'} required={f.required} placeholder={f.placeholder} value={values[f.key]}
               list={f.options ? `dl-${table}-${f.key}` : undefined}
               onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))} />
           )}
@@ -132,7 +133,10 @@ function describe(table: CatalogName, row: AnyRow): string {
     case 'patients': return (row as CatalogRow['patients']).relationship ?? ''
     case 'doctors': { const r = row as CatalogRow['doctors']; return [r.specialty, r.clinic].filter(Boolean).join(' · ') }
     case 'providers': return PROVIDER_KIND_LABELS[(row as CatalogRow['providers']).kind]
-    case 'insurers': return (row as CatalogRow['insurers']).claims_email ?? ''
+    case 'insurers': {
+      const r = row as CatalogRow['insurers']
+      return [r.claims_email, r.cc_email && `CC: ${r.cc_email}`].filter(Boolean).join(' · ')
+    }
   }
 }
 

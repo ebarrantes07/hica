@@ -93,6 +93,12 @@ export function parseAddresses(text: string): string[] {
 
 export const isEmail = (s: string) => /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/.test(s)
 
+/** Link that opens the mail app with everything but the attachment filled in. */
+export function mailtoUrl({ to, cc = [], subject, body }: Pick<MailMessage, 'to' | 'cc' | 'subject' | 'body'>): string {
+  const list = (a: string[]) => a.map((x) => encodeURIComponent(x).replace(/%40/g, '@')).join(',')
+  return `mailto:${list(to)}?${cc.length ? `cc=${list(cc)}&` : ''}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+}
+
 // ---------------------------------------------------------------------------
 // Google sign-in (token only, no Google login for the app itself)
 // ---------------------------------------------------------------------------
