@@ -73,6 +73,8 @@ export interface Doctor extends Owned {
 export interface Insurer extends Owned {
   name: string
   claims_email: string | null
+  /** Gets a copy (CC) of the claims sent to claims_email. */
+  cc_email: string | null
   archived: boolean
 }
 

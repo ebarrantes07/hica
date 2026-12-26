@@ -4,7 +4,7 @@ import { saveCatalog } from '../data/api'
 import { keys } from '../data/queries'
 import type { Insurer } from '../data/types'
 import {
-  GMAIL_MAX_ATTACHMENT_BYTES, accountEmail, forgetGmail, gmailConfigured, isEmail, loadGoogle, parseAddresses,
+  GMAIL_MAX_ATTACHMENT_BYTES, accountEmail, forgetGmail, gmailConfigured, isEmail, loadGoogle, mailtoUrl, parseAddresses,
   rememberedAccount, requestToken, sendGmail,
 } from '../lib/gmail'
 import { Dialog } from './Dialog'
@@ -22,6 +22,7 @@ export function SendEmailDialog({ file, insurer, subject: subject0, body: body0,
 }) {
   const qc = useQueryClient()
   const [to, setTo] = useState(insurer?.claims_email ?? '')
+  const [cc, setCc] = useState(insurer?.cc_email ?? '')
   const [subject, setSubject] = useState(subject0)
   const [body, setBody] = useState(body0)
   const [saveTo, setSaveTo] = useState(!!insurer && !insurer.claims_email)
@@ -34,19 +35,25 @@ export function SendEmailDialog({ file, insurer, subject: subject0, body: body0,
 
   const addresses = parseAddresses(to)
   const validTo = addresses.length > 0 && addresses.every(isEmail)
+  // Nobody needs the same message twice.
+  const copies = parseAddresses(cc).filter((a) => !addresses.includes(a))
+  const validCc = copies.every(isEmail)
+  const recipients = addresses.join(', ') + (copies.length ? ` (CC: ${copies.join(', ')})` : '')
+  const changed = !!insurer && (to.trim() !== (insurer.claims_email ?? '') || cc.trim() !== (insurer.cc_email ?? ''))
   const tooBig = file.size > GMAIL_MAX_ATTACHMENT_BYTES
   const canShare = typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })
 
   const rememberAddress = async () => {
-    if (!insurer || !saveTo || insurer.claims_email === to.trim()) return
+    if (!insurer || !saveTo || !changed || !validTo || !validCc) return
     try {
-      await saveCatalog('insurers', { id: insurer.id, claims_email: to.trim() } as never)
+      await saveCatalog('insurers', { id: insurer.id, claims_email: to.trim(), cc_email: cc.trim() || null } as never)
       qc.invalidateQueries({ queryKey: keys.catalog('insurers') })
-    } catch (e) { console.warn('No se pudo guardar el correo de la aseguradora', e) }
+    } catch (e) { console.warn('No se pudieron guardar los correos de la aseguradora', e) }
   }
 
   const sendWithGmail = () => {
     if (!validTo) { setError('Revisa el correo de destino.'); return }
+    if (!validCc) { setError('Revisa el correo de la copia (CC).'); return }
     if (tooBig) { setError('El PDF pasa del límite de Gmail (25 MB). Descárgalo y envíalo en partes.'); return }
     setError(undefined); setBusy('Conectando con Gmail…')
     // No await before this: the Google popup must open straight from the tap.
@@ -58,12 +65,12 @@ export function SendEmailDialog({ file, insurer, subject: subject0, body: body0,
         if (from) setAccount(from)
         setBusy('Enviando…')
         await sendGmail({
-          to: addresses, subject, body,
+          to: addresses, cc: copies, subject, body,
           attachment: { name: file.name, type: 'application/pdf', bytes: new Uint8Array(await file.arrayBuffer()) },
         })
         await rememberAddress()
-        await onSent(addresses.join(', '), 'gmail')
-        setDone(`Enviado a ${addresses.join(', ')}${from ? ` desde ${from}` : ''}. Queda una copia en Enviados de Gmail.`)
+        await onSent(recipients, 'gmail')
+        setDone(`Enviado a ${recipients}${from ? ` desde ${from}` : ''}. Queda una copia en Enviados de Gmail.`)
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e))
       } finally {
@@ -84,8 +91,8 @@ export function SendEmailDialog({ file, insurer, subject: subject0, body: body0,
       return
     }
     await rememberAddress()
-    await onSent(to.trim(), 'compartir')
-    setDone(`Se pasó el PDF a la otra app. Si no lo enviaste, márcalo después. (Se copió ${to.trim() || 'el destinatario'} para pegarlo.)`)
+    await onSent(recipients, 'compartir')
+    setDone(`Se pasó el PDF a la otra app. Si no lo enviaste, márcalo después. (Se copió ${to.trim() || 'el destinatario'} para pegarlo.)${copies.length ? ` Agrega la copia a mano: ${copies.join(', ')}.` : ''}`)
   }
 
   /** Last resort (computers without share sheet): opens the mail app with the text and downloads the PDF to attach. */
@@ -94,8 +101,7 @@ export function SendEmailDialog({ file, insurer, subject: subject0, body: body0,
     a.href = URL.createObjectURL(file); a.download = file.name; a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
     await rememberAddress()
-    window.location.href = `mailto:${encodeURIComponent(to.trim()).replace(/%40/g, '@').replace(/%2C/gi, ',')}`
-      + `?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    window.location.href = mailtoUrl({ to: addresses, cc: copies, subject, body })
     setDone(`Se abrió tu app de correo y se descargó ${file.name}. Adjúntalo antes de enviar y luego marca el reclamo como presentado.`)
   }
 
@@ -116,10 +122,15 @@ export function SendEmailDialog({ file, insurer, subject: subject0, body: body0,
           <input type="email" multiple required value={to} onChange={(e) => setTo(e.target.value)}
             placeholder="reclamos@aseguradora.com" autoComplete="email" />
         </label>
-        {insurer && !insurer.claims_email && (
+        <label>
+          Copia (CC)
+          <input type="email" multiple value={cc} onChange={(e) => setCc(e.target.value)}
+            placeholder="tu@correo.com" autoComplete="email" />
+        </label>
+        {changed && (
           <label className="check">
             <input type="checkbox" checked={saveTo} onChange={(e) => setSaveTo(e.target.checked)} />
-            Guardar como correo de reclamos de {insurer.name}
+            Guardar estos correos para {insurer.name}
           </label>
         )}
         {!insurer && <p className="muted small">Tip: elige la aseguradora del reclamo y guarda su correo para que se llene solo.</p>}
@@ -136,7 +147,7 @@ export function SendEmailDialog({ file, insurer, subject: subject0, body: body0,
 
         {gmailConfigured ? (
           <>
-            <button type="button" className="btn primary" disabled={!!busy || !validTo} onClick={sendWithGmail}>
+            <button type="button" className="btn primary" disabled={!!busy || !validTo || !validCc} onClick={sendWithGmail}>
               {busy ?? 'Enviar desde Gmail'}
             </button>
             <p className="muted small center">
@@ -152,7 +163,7 @@ export function SendEmailDialog({ file, insurer, subject: subject0, body: body0,
             ? <button type="button" className={gmailConfigured ? 'link-btn' : 'btn primary wide'} disabled={!!busy} onClick={shareToApp}>
                 Usar otra app de correo…
               </button>
-            : <button type="button" className={gmailConfigured ? 'link-btn' : 'btn primary wide'} disabled={!!busy || !validTo} onClick={mailtoWithDownload}>
+            : <button type="button" className={gmailConfigured ? 'link-btn' : 'btn primary wide'} disabled={!!busy || !validTo || !validCc} onClick={mailtoWithDownload}>
                 Abrir mi app de correo
               </button>}
         </div>

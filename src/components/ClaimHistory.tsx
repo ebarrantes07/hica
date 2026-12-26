@@ -18,7 +18,7 @@ export function ClaimHistory({ claimId }: { claimId: string }) {
     })),
     ...(exports ?? []).map((e) => ({
       at: e.created_at, key: e.id,
-      text: `${CHANNEL_LABELS[e.channel]}: ${e.file_name ?? 'PDF'}${e.page_count ? ` (${e.page_count} págs.)` : ''}`,
+      text: `${CHANNEL_LABELS[e.channel]}${e.channel === 'correo' && e.destination ? ` a ${e.destination}` : ''}: ${e.file_name ?? 'PDF'}${e.page_count ? ` (${e.page_count} págs.)` : ''}`,
       pdf: e.file_path ? { path: e.file_path, name: e.file_name ?? 'PDF' } : undefined,
     })),
   ].sort((a, b) => b.at.localeCompare(a.at))
